@@ -48,14 +48,20 @@ void render() {
   auto accent = colors[m];
   if (detailsOpen) {
     screen->fillRoundRect(35, 18, 730, 300, 20, navy);
-    label(400, 53,
-          name(offsetDay) + "    /    " +
-              (report.source
-                   ? String(report.source == 1 ? "Mas Viento" : "iKitesurf")
-                   : (a.hour < 0 ? "--" : String(a.hour) + ":00 - " + String(a.hour + 2) + ":00")),
+    String origin =
+        report.source
+            ? String(report.source == 1 ? "Mas Viento" : "iKitesurf")
+            : (a.hour < 0 ? String("--")
+                          : String("Open-Meteo   ") + a.hour + ":00 - " + (a.hour + 2) + ":00");
+    label(400, 53, current ? String("NOW    /    Tempest") : name(offsetDay) + "    /    " + origin,
           1, accent);
-    label(209, 110, "Wind   " + measure(a.knots, ""));
-    label(575, 110, "Gust   " + measure(a.gust, ""));
+    label(209, 110, "Wind   " + measure(k, ""));
+    if (current)
+      label(575, 110,
+            fresh ? String((long)(now > observed ? now - observed : 0)) + " s ago"
+                  : String("No recent data"));
+    else
+      label(575, 110, "Gust   " + measure(a.gust, ""));
     label(209, 162, "Wave   " + measure(a.wave, " m"));
     label(575, 162, "Period   " + measure(a.period, " s"));
     label(209, 215, "Water   " + measure(a.water, " C"));
@@ -66,10 +72,12 @@ void render() {
                                          : "09:00 sea   /   Open-Meteo";
     label(400, 275, note, 1, accent);
   } else {
+    if (m != UNKNOWN)
+      shadeWind();
     int center = 155;
-    label(center, 43, current ? "NOW" : name(offsetDay), 1, accent);
-    label(center, 162, speedText(k), k >= 100 ? 2 : 4, white, true);
-    icon(m, center, 284, 2);
+    dayCaption(center, 43, current ? "NOW" : name(offsetDay), accent);
+    windNumber(center, 158, speedText(k), k >= 100 ? type90 : type136, k >= 100 ? 5 : 10, 240);
+    icon(m, center, 282, 2);
     if (m == STORM) {
       screen->fillRoundRect(285, 260, 283, 50, 15, navy);
       label(426, 285, !offsetDay && strike ? "LIGHTNING" : "STORM  " + String(a.storm) + ":00", 1,
@@ -82,7 +90,8 @@ void render() {
                                           : "Waiting for forecast");
     if (!offsetDay && fresh && !current) {
       screen->fillRoundRect(291, 18, 146, 48, 20, navy);
-      label(364, 42, "NOW  " + speedText(live));
+      dayCaption(333, 42, "NOW", white);
+      windNumber(400, 42, speedText(live), type24, 2, 68);
     }
     if (offsetDay > 0) {
       screen->drawLine(12, 165, 24, 153, white);
@@ -103,8 +112,8 @@ void render() {
     Day f = get(d);
     Mode fm = modeFor(f.knots, alarm(d, f));
     screen->fillRect(x - 96, 336, 192, 4, colors[fm]);
-    label(x, 374, name(d), 1, colors[fm]);
-    label(x - 32, 431, speedText(f.knots), 1, white, true);
+    dayCaption(x, 374, name(d), colors[fm]);
+    windNumber(x - 37, 431, speedText(f.knots), type42, 4, 95);
     icon(fm, x + 40, 432);
   }
   show();

@@ -27,6 +27,12 @@ arduino-cli lib install 'ArduinoJson@7.3.2' 'JPEGDEC@1.8.5' 'Adafruit GFX Librar
 arduino-cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,PartitionScheme=huge_app,FlashSize=4M,USBMode=hwcdc,CDCOnBoot=default --export-binaries SportingChance
 ```
 
+## Which wind am I seeing?
+
+**TODAY** shows the strongest two-hour forecast average during the selected window (08:00–18:00 by default). This includes hours that have already passed. Open-Meteo supplies 10 m wind for the fixed La Ventana coordinates. A valid imported forecast takes priority, first Más Viento and then iKitesurf. Tap the main reading for the source and the time window when available.
+
+**NOW** shows the wind average from the latest local Tempest observation, converted to knots. Tap TODAY to switch, then tap the main reading to see the report age. The number blanks at three minutes without an update. The wave, water and visibility rows still use forecast data. Under **Device → Home screen**, choose **Live** and save to start on NOW. Configure the ST- serial under Sources if your LAN has more than one sensor.
+
 ## Controls
 
 - Tap an edge to move a day or a lower tile to jump. Tap the day label to return to today or switch TODAY / NOW. The home timeout defaults to 30 seconds.
@@ -42,6 +48,10 @@ arduino-cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,PartitionScheme=huge_ap
 The frame rotates through 40 [credited photographs](media/PHOTOS.md), ten each for fish, mountain biking, kiteboarding and storms. They illustrate activities and conditions and are not live views. Each category starts at a random position and cycles every three minutes by default. In **Display**, change the interval to 30–900 seconds or select **Fixed** for the four built-in images, one per category.
 
 The frame checks [photos.json](media/photos.json) every six hours. To expand the collection, add credited 800 × 336 baseline JPEGs under 240,000 bytes each to the media folder and append filenames to the appropriate list in fish, bike, kite, storm order. To use your own host, configure the HTTPS folder URL under **Sources**. Use a trusted certificate and direct links. Run `python3 tools/embed_photos.py` before compiling to replace the built-in photos.
+
+## Display artwork
+
+The firmware composites antialiased Inter Bold numerals, day labels and custom icons over the photograph. The [Inter license](tools/Inter-OFL.txt) covers the typeface. All masks are included in the sketch. To regenerate them, use Node and ImageMagick 6 with `node tools/wind-art.mjs /path/to/Inter_700Bold.ttf`. For the desktop rendering tests run `c++ -std=c++17 tests/art.cpp -o /tmp/wind-test && /tmp/wind-test`.
 
 ## Data and hardware references
 
