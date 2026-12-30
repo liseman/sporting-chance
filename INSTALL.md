@@ -8,7 +8,7 @@ For a standard V3.0 panel already running Sporting Chance, unzip the latest proj
 
 ## Check the new display driver
 
-Start at 16 MHz. After updating, check that the bottom edge below the four forecast tiles stays solid. Select **••• → Display → Test display**. Look for two continuous borders and stationary color bars. Tap to return. If individual pixels still sparkle, preview 13 MHz. If only the whole picture pulses, test 100% brightness and try 18 MHz. Change one setting at a time. Save only a stable setting. Reset restores the last saved timing if a preview is unreadable.
+The first boot of this build requests a 24 MHz pixel clock. The previous firmware’s clock preference is preserved separately. After updating, check that the bottom edge below the four forecast tiles stays solid. Select **••• → Display → Test display**. Look for two continuous borders and stationary color bars. Tap to return. If speckles or shifting appear, tap **−** once for 20 MHz. For the previous default select 16 MHz. If the panel is unreadable at startup, use the previous Scan package and run its ROM update to roll back. Change one setting at a time. Save only a stable setting. Reset restores the last saved timing if a preview is unreadable.
 
 ## Update a frame already running Sporting Chance on Mac with a backup
 

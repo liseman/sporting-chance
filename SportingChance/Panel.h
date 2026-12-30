@@ -110,7 +110,10 @@ bool tap(int &x, int &y) {
 }
 // Keep the timing preference separate to retain existing Options across upgrades.
 constexpr uint8_t panelMHz[] = {13, 16, 18, 20, 24};
-constexpr int defaultClock = 1;
+constexpr int defaultClock = 4;
+static_assert(panelMHz[defaultClock] == 24, "Default LCD pixel clock must be 24 MHz");
+// Keep the previous firmware's clockIdx untouched for rollback.
+constexpr char clockKey[] = "clock24Idx";
 int savedClock = defaultClock, previewClock = defaultClock;
 volatile uint32_t scans = 0;
 bool IRAM_ATTR scanComplete(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *,
@@ -126,7 +129,7 @@ void setPanelClock(int index) {
 }
 void savePanelClock() {
   if (savedClock != previewClock)
-    pref.putUChar("clockIdx", previewClock);
+    pref.putUChar(clockKey, previewClock);
 }
 void panelInit() {
   pinMode(2, OUTPUT);
@@ -141,7 +144,7 @@ void panelInit() {
   esp_lcd_rgb_panel_config_t p = {};
   p.clk_src = LCD_CLK_SRC_DEFAULT;
   auto &t = p.timings;
-  savedClock = pref.getUChar("clockIdx", defaultClock);
+  savedClock = pref.getUChar(clockKey, defaultClock);
   if (savedClock >= int(sizeof panelMHz))
     savedClock = defaultClock;
   previewClock = savedClock;

@@ -55,7 +55,7 @@ The frame checks [photos.json](media/photos.json) every six hours. To expand the
 
 ## Display refresh
 
-The ESP32-S3 scans one full framebuffer directly from PSRAM. The sketch prepares each picture in a separate canvas, waits for vertical sync, then hands the image to the driver. This removes the ten-row bounce buffers used by the earlier build. The new default pixel clock is 16 MHz. Changing the clock affects scan timing and memory bandwidth. The MHz value is the requested pixel clock, not the refresh rate.
+The ESP32-S3 scans one full framebuffer directly from PSRAM. The sketch prepares each picture in a separate canvas, waits for vertical sync, then hands the image to the driver. This removes the ten-row bounce buffers used by the earlier build. This build starts at 24 MHz even if the previous Scan firmware saved another speed. It remembers subsequent manual changes separately, so rolling back restores the older preference. Changing the clock affects scan timing and memory bandwidth. The MHz value is the requested pixel clock, not the refresh rate.
 
 **••• → Display → Test display** shows a stationary pattern with a white outside border and an inset aqua border. The bars should stay still. The top label and bottom prompt should both be fully visible. Tap anywhere to return. Try **−** or **+** beside the MHz setting to preview 13, 16, 18, 20 or 24 MHz. Cancel restores the saved clock. Save commits it and reboots. If a preview is unreadable, reset without saving. Check the dashboard and a photo change as well as the static test before saving. If a higher setting causes speckles or shifts, step back down.
 
