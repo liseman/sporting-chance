@@ -39,7 +39,7 @@ arduino-cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,PartitionScheme=huge_ap
 
 ## Media and refresh
 
-Video uses a 400 × 168 baseline JPEG sequence scaled 2× to the 800 × 336 hero region, targeting 10 fps. The processor and memory bandwidth determine actual playback. Photo mode rotates through 40 generated photographic backgrounds (ten per mode) using [photos.json](media/photos.json), with four embedded 800 × 336 fallbacks. Set the rotation to 30–900 seconds in Playback. The files are illustrative and do not show actual local weather. One short loop per mode is built into flash. A background task downloads one longer clip to PSRAM, then plays it repeatedly while offline. On a mode change the matching embedded loop is available immediately. Longer clips rotate every three minutes by default. Each boot randomizes the starting index. At 600 KB per clip, continuous use at this interval transfers roughly 288 MB/day.
+Video uses a 400 × 168 baseline JPEG sequence scaled 2× to the 800 × 336 hero region, targeting 10 fps. The processor and memory bandwidth determine actual playback. Photo mode rotates through 40 [credited photographs](media/PHOTOS.md) (ten per mode) using [photos.json](media/photos.json), with four embedded 800 × 336 fallbacks. Set the rotation to 30–900 seconds in Playback. The files are illustrative and do not show actual local weather. One short loop per mode is built into flash. A background task downloads one longer clip to PSRAM, then plays it repeatedly while offline. On a mode change the matching embedded loop is available immediately. Longer clips rotate every three minutes by default. Each boot randomizes the starting index. At 600 KB per clip, continuous use at this interval transfers roughly 288 MB/day.
 
 [Video credits and licenses](media/CREDITS.md) · [Discovered clip credits](media/fresh.json)
 
@@ -53,7 +53,7 @@ python3 tests/media.py
 g++ -std=c++17 tests/test.cpp -o /tmp/sport-test && /tmp/sport-test
 ```
 
-For custom clips run `python3 tools/pack.py input.mp4 5 media/ride.scv` to start at second 5, then add the filename to the appropriate index list and credit your source. SCV1 consists of four ASCII magic bytes followed by a little-endian 32-bit length and JPEG bytes per frame. The sketch caps downloads at 950,000 bytes. tools/embed.py rebuilds the four embedded loops from the original media. Photos.h is ready to compile as supplied.
+For custom clips run `python3 tools/pack.py input.mp4 5 media/ride.scv` to start at second 5, then add the filename to the appropriate index list and credit your source. SCV1 consists of four ASCII magic bytes followed by a little-endian 32-bit length and JPEG bytes per frame. The sketch caps downloads at 950,000 bytes. tools/embed.py rebuilds the four embedded loops from the original media. Run `python3 tools/embed_photos.py` to rebuild Photos.h after changing the fallback photos.
 
 ## Data and hardware references
 

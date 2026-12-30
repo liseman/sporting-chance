@@ -9,4 +9,4 @@ Each clip is a silent six-second excerpt, resized, cropped, color adjusted and t
 | kite | [Démonstration Drone kitesurf](https://commons.wikimedia.org/wiki/File:D%C3%A9monstration_Drone_kitesurf.webm) by ByAdrienFreville | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | storm | [Lightning - condensed version](https://commons.wikimedia.org/wiki/File:Lightning_-_condensed_version.webm) by W.carter | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 
-Photo backgrounds were generated for Sporting Chance. The online additions are listed in fresh.json when available.
+See [photo credits](PHOTOS.md) for the rotating and embedded photographs. Added videos are credited in [fresh.json](fresh.json).
