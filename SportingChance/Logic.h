@@ -16,7 +16,9 @@ struct Day {
   float knots = -1, gust = -1, wave = -1, period = -1, water = -1, rain = -1;
   int hour = -1, storm = -1, clarity = -1;
 };
+#include "Outlook.h"
 struct Week {
+  Outlook extra[DAYS];
   long day = 0;
   int64_t fetched = 0;
   Day d[DAYS];

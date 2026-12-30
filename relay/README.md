@@ -9,6 +9,17 @@
 3. Pick the source and day. Paste a single forecast like “Today 16–20 kt” or type a speed directly. Verify the interpreted number before confirming. The phone parses the text locally. Only the selected number, source, day and PIN go to the frame. The local page uses HTTP, so use it only on a trusted LAN.
 4. Tap Cancel to leave settings without a restart. Tap the center of the display to see which provider supplied the daily wind. Reopen the import page to clear or replace an entry.
 
+## Hourly iKitesurf chart from the Pro app or website
+
+1. Open the La Ventana forecast in iKitesurf. Use knots, La Ventana time and one-hour spacing.
+2. Open the frame’s **••• → Device** import page as described above. Select **iKitesurf Pro** and the local date.
+3. Choose the first hour on a 24-hour clock. For instance, for 08:00 through 13:00 enter **8**, then paste or type six sustained speeds such as `9 11 14 16 19 18`. Use consecutive hours on one day, two or more readings. Skip labels and gusts. Do not use three-hour samples.
+4. Confirm and close settings. The chart uses those hours for 18 hours from import. A new manual iKitesurf entry replaces the old manual entry for that date. Clear it by selecting the same source and day, then **Clear selected manual forecast**.
+
+An imported hourly series can supply the daily value from the best adjacent pair available in the activity window when there is no higher-priority daily report. Enter the entire window for a representative daily result. The graph title identifies the hourly source separately from the day summary. A daily number alone cannot supply the graph. The frame never needs your iKitesurf credentials. Pro website access alone does not enable automatic sync.
+
+The optional mail relay also recognizes explicitly timed text in an authorized iKitesurf forecast. It needs a local place name, forecast wording and either today or tomorrow. Use one line per hour like `09:00 14 kt`, with a minimum of two distinct hours. This is a supported input format, not a guarantee about the provider’s emails. Redeploy the updated script if using an older version.
+
 ## Automatic emails
 
 The relay needs a Google account that allows web apps accessible to anyone with the private URL. A separate forecast-only mailbox is preferable because the read-only Gmail authorization applies to the entire mailbox. This is an optional personal deployment. It does not access Facebook posts, fetch a paid forecast through a login or send messages. No API keys from weather services are used.

@@ -1,4 +1,5 @@
 #pragma once
+#include "Details.h"
 int offsetDay = 0;
 bool detailsOpen = false, liveView = false;
 uint32_t interacted = 0;
@@ -53,24 +54,53 @@ void render() {
             ? String(report.source == 1 ? "Mas Viento" : "iKitesurf")
             : (a.hour < 0 ? String("--")
                           : String("Open-Meteo   ") + a.hour + ":00 - " + (a.hour + 2) + ":00");
-    label(400, 53, current ? String("NOW    /    Tempest") : name(offsetDay) + "    /    " + origin,
-          1, accent);
-    label(209, 110, "Wind   " + measure(k, ""));
-    if (current)
-      label(575, 110,
-            fresh ? String((long)(now > observed ? now - observed : 0)) + " s ago"
-                  : String("No recent data"));
-    else
-      label(575, 110, "Gust   " + measure(a.gust, ""));
-    label(209, 162, "Wave   " + measure(a.wave, " m"));
-    label(575, 162, "Period   " + measure(a.period, " s"));
-    label(209, 215, "Water   " + measure(a.water, " C"));
-    const char *clarity[] = {"Poor", "Fair", "Good"};
-    label(575, 215, String("Est. vis   ") + (a.clarity < 0 ? "--" : clarity[a.clarity]));
-    String note = (!offsetDay && strike) ? "Tempest lightning"
-                  : a.storm >= 0         ? "Thunder   " + String(a.storm) + ":00"
-                                         : "09:00 sea   /   Open-Meteo";
-    label(400, 275, note, 1, accent);
+    int idx = day + offsetDay - week.day;
+    static const Outlook empty;
+    const auto &o = (valid && idx >= 0 && idx < DAYS) ? week.extra[idx] : empty;
+    String title = current ? String("NOW   /   Tempest") : name(offsetDay) + "   /   " + origin;
+    String reading = current
+                         ? (fresh ? String((long)(now > observed ? now - observed : 0)) + " s ago"
+                                  : String("No recent data"))
+                         : "Gust   " + measure(a.gust, "");
+    if (m == KITE) {
+      auto row = kiteRow(day + offsetDay, now);
+      label(384, 47, title + "    /    " + measure(k, ""));
+      kiteChart(row ? row->wind : o.wind, row != nullptr, accent);
+    } else if (m == BIKE || m == FISH) {
+      label(387, 49, title);
+      sunlight(o, m == FISH ? 108 : 132, accent);
+      if (m == FISH) {
+        tideTimes(o, accent);
+        const char *vis[] = {"Poor", "Fair", "Good"};
+        label(400, 288,
+              "Wave  " + measure(a.wave, " m") + "    /    Water  " + measure(a.water, " C") +
+                  "    /    Est. vis  " + (a.clarity < 0 ? "--" : vis[a.clarity]),
+              1, dim);
+      } else {
+        label(240, 216, "Wind   " + measure(k, ""));
+        label(552, 216, reading);
+        if (o.rise >= 0 && o.set > o.rise)
+          label(400, 274, "Daylight   " + localClock(o.set - o.rise), 1, accent);
+      }
+    } else {
+      label(390, 53, title, 1, accent);
+      label(209, 110, "Wind   " + measure(k, ""));
+      if (current)
+        label(575, 110,
+              fresh ? String((long)(now > observed ? now - observed : 0)) + " s ago"
+                    : String("No recent data"));
+      else
+        label(575, 110, "Gust   " + measure(a.gust, ""));
+      label(209, 162, "Wave   " + measure(a.wave, " m"));
+      label(575, 162, "Period   " + measure(a.period, " s"));
+      label(209, 215, "Water   " + measure(a.water, " C"));
+      const char *clarity[] = {"Poor", "Fair", "Good"};
+      label(575, 215, String("Est. vis   ") + (a.clarity < 0 ? "--" : clarity[a.clarity]));
+      String note = (!offsetDay && strike) ? "Tempest lightning"
+                    : a.storm >= 0         ? "Thunder   " + String(a.storm) + ":00"
+                                           : "09:00 sea   /   Open-Meteo";
+      label(400, 275, note, 1, accent);
+    }
   } else {
     if (m != UNKNOWN)
       shadeWind();
@@ -142,7 +172,9 @@ void setup() {
   relay = pref.getString("relay", "");
   if (pref.getBytesLength("wind") == sizeof manual)
     pref.getBytes("wind", &manual, sizeof manual);
-  inbox = xQueueCreate(1, sizeof(Imports));
+  if (pref.getBytesLength("hours") == sizeof localHours)
+    pref.getBytes("hours", localHours, sizeof localHours);
+  inbox = xQueueCreate(1, sizeof(RelayPacket));
   forecasts = xQueueCreate(1, sizeof(Week));
   images = xQueueCreate(1, sizeof(PhotoFile));
   WiFi.persistent(false);
@@ -180,10 +212,15 @@ void loop() {
       menu();
     }
   }
-  if (xQueueReceive(inbox, &remote, 0))
+  if (xQueueReceive(inbox, &received, 0)) {
+    remote = received.daily;
     dirty = true;
+  }
+  auto prevObservation = observed, prevStrike = struck;
   if (settings.tempest)
     listenTempest();
+  if (observed != prevObservation || struck != prevStrike)
+    dirty = true;
   if (xQueueReceive(forecasts, &week, 0))
     dirty = true;
   int x, y;
@@ -220,7 +257,17 @@ void loop() {
       liveView = settings.now;
       dirty = true;
     }
-    if (dirty || tick - lastFrame >= 1000) {
+    static int64_t lastMinute = -1;
+    static bool lastFresh = false, connected = false;
+    int64_t utc = time(nullptr);
+    bool fresh = observed && utc - observed < 180;
+    bool online = WiFi.status() == WL_CONNECTED;
+    if (dirty || uxQueueMessagesWaiting(images) || lastMinute != utc / 60 || lastFresh != fresh ||
+        online != connected ||
+        (detailsOpen && liveView && !offsetDay && tick - lastFrame >= 15000)) {
+      lastMinute = utc / 60;
+      lastFresh = fresh;
+      connected = online;
       lastFrame = tick;
       render();
       dirty = false;

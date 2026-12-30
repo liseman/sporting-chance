@@ -2,7 +2,11 @@
 
 Use the standard **Elecrow CrowPanel DIS08070H, 7-inch 800 × 480 ESP32-S3 V3.0**. Look for the version on the back of the PCB. The Advance, ESP32-P4 and smaller boards use other hardware. Do not flash this image onto them.
 
-## Update a frame already running Sporting Chance on Mac
+## Quick update without a backup
+
+For a standard V3.0 panel already running Sporting Chance, unzip the latest project, connect the serial USB-C cable and run `bash install-mac.sh rom-update` from the extracted folder. Choose the same port as before and type **FLASH**. This uses the ROM loader, skipping stub startup, layout detection and backup. Only the app partition changes. Use this route only with the existing Sporting Chance layout. To undo, use this same installer with the previous release’s firmware folder including its matching checksum file.
+
+## Update a frame already running Sporting Chance on Mac with a backup
 
 [Download the current ZIP](https://github.com/liseman/sporting-chance/archive/refs/heads/main.zip), unzip it, and connect the standard V3.0 panel by USB-C data cable. Close other serial monitors. Open Terminal, type `cd ` followed by a space, drag the unzipped folder into Terminal and press Return. With Python 3.10 or newer, run
 

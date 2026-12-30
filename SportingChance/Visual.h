@@ -16,7 +16,24 @@ void label(int x, int y, String s, int size = 1, uint16_t color = white, bool bi
   screen->print(s);
 }
 #include "Ink.h"
-void show() { esp_lcd_panel_draw_bitmap(lcd, 0, 0, 800, 480, screen->getBuffer()); }
+void show() {
+  static int next = 1;
+  static uint32_t submitted = 0;
+  static bool started = false;
+  uint32_t since = millis();
+  while (started && uint32_t(scans - submitted) < 2) {
+    if (millis() - since > 180) {
+      Serial.println("LCD scan timeout");
+      return;
+    }
+    delay(1);
+  }
+  memcpy(scanFrame[next], screen->getBuffer(), 800 * 480 * 2);
+  ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(lcd, 0, 0, 800, 480, scanFrame[next]));
+  next ^= 1;
+  submitted = scans;
+  started = true;
+}
 PhotoFile active{};
 int photoPixels(JPEGDRAW *b) {
   if (b->x < 0 || b->y < 0 || b->x + b->iWidth > 800 || b->y + b->iHeight > 336)

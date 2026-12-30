@@ -108,6 +108,13 @@ bool tap(int &x, int &y) {
   y = settings.flip ? 479 - p.y : p.y;
   return true;
 }
+void *scanFrame[2] = {};
+volatile uint32_t scans = 0;
+bool IRAM_ATTR scanComplete(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *,
+                            void *) {
+  scans = scans + 1;
+  return false;
+}
 void panelInit() {
   pinMode(2, OUTPUT);
   digitalWrite(2, LOW);
@@ -121,7 +128,7 @@ void panelInit() {
   esp_lcd_rgb_panel_config_t p = {};
   p.clk_src = LCD_CLK_SRC_DEFAULT;
   auto &t = p.timings;
-  t.pclk_hz = 15000000;
+  t.pclk_hz = 13000000;
   t.h_res = 800;
   t.v_res = 480;
   t.hsync_pulse_width = 48;
@@ -133,7 +140,7 @@ void panelInit() {
   t.flags.pclk_active_neg = 1;
   p.data_width = 16;
   p.bits_per_pixel = 16;
-  p.num_fbs = 1;
+  p.num_fbs = 2;
   p.bounce_buffer_size_px = 8000;
   p.flags.fb_in_psram = 1;
   p.hsync_gpio_num = 39;
@@ -144,6 +151,10 @@ void panelInit() {
   const int pins[] = {15, 7, 6, 5, 4, 9, 46, 3, 8, 16, 1, 14, 21, 47, 48, 45};
   memcpy(p.data_gpio_nums, pins, sizeof pins);
   ESP_ERROR_CHECK(esp_lcd_new_rgb_panel(&p, &lcd));
+  esp_lcd_rgb_panel_event_callbacks_t callbacks = {};
+  callbacks.on_frame_buf_complete = scanComplete;
+  ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(lcd, &callbacks, nullptr));
+  ESP_ERROR_CHECK(esp_lcd_rgb_panel_get_frame_buffer(lcd, 2, &scanFrame[0], &scanFrame[1]));
   ESP_ERROR_CHECK(esp_lcd_panel_reset(lcd));
   ESP_ERROR_CHECK(esp_lcd_panel_init(lcd));
   digitalWrite(2, HIGH);

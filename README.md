@@ -31,12 +31,16 @@ arduino-cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,PartitionScheme=huge_ap
 
 **TODAY** shows the strongest two-hour forecast average during the selected window (08:00–18:00 by default). This includes hours that have already passed. Open-Meteo supplies 10 m wind for the fixed La Ventana coordinates. A valid imported forecast takes priority, first Más Viento and then iKitesurf. Tap the main reading for the source and the time window when available.
 
-**NOW** shows the wind average from the latest local Tempest observation, converted to knots. Tap TODAY to switch, then tap the main reading to see the report age. The number blanks at three minutes without an update. The wave, water and visibility rows still use forecast data. Under **Device → Home screen**, choose **Live** and save to start on NOW. Configure the ST- serial under Sources if your LAN has more than one sensor.
+**NOW** shows the wind average from the latest local Tempest observation, converted to knots. Tap TODAY to switch. NOW determines the activity from the local wind. The hourly chart is always a forecast. The number blanks at three minutes without an update. The wave, water and visibility rows still use forecast data. Under **Device → Home screen**, choose **Live** and save to start on NOW. Configure the ST- serial under Sources if your LAN has more than one sensor.
 
 ## Controls
 
 - Tap an edge to move a day or a lower tile to jump. Tap the day label to return to today or switch TODAY / NOW. The home timeout defaults to 30 seconds.
-- Tap the center for wind, gust, strongest two-hour window, 09:00 water temperature, wave height, period and estimated clarity. Tap again to close.
+- Tap the main reading to open details for the selected day. Tap the center again to close.
+- **Kiteboarding** shows local hours 0–23, with coral bars above the configured kite threshold. The graph uses [imported iKitesurf hourly speeds](relay/README.md) when available and otherwise labels the Open-Meteo hourly forecast. Missing hours stay blank. Peak refers to the highest available hourly value, while the header refers to the daily or live reading.
+- **Biking** shows local sunrise, sunset, daylight duration and wind.
+- **Spearfishing** shows local sunrise and sunset, estimated high and low tide times, waves, water temperature and estimated visibility. Tide times are interpolated from hourly Open-Meteo sea levels, including neighboring dates to resolve midnight turns. Flat extrema use their midpoint. Coastal predictions are approximate and unsuitable for navigation. Missing marine data shows as unavailable.
+- **Storms** retain the warning and weather details. All clock times use La Ventana local time, UTC−7.
 - Tap the three dots for photo rotation, brightness, image interval, home timeout, activity thresholds, local start and end hours, lightning range and hold, forecast storm override, local sensor, touch inversion and default view. Save restarts. Cancel discards pending changes. Restore defaults resets the controls on Save and keeps network settings.
 - NOW uses the Tempest report average, converted from m/s to knots. A three-minute gap blanks that reading. Without an imported forecast, TODAY uses the strongest average of two consecutive hourly forecast values from 08:00 to 18:00 local time by default, including elapsed hours. A calm morning can still be a kite day. Thresholds use unrounded speeds. The integer readout rounds away from a boundary if necessary to match the icon. Detail shows one decimal.
 - Below 6 is spearfishing, 6 through 14 is biking and above 14 is kiteboarding. A forecast thunderstorm (WMO 95, 96 or 99) in the selected day overrides wind. Elapsed hours are excluded for storms today. Local strikes within 40 km override today for 30 minutes by default. The bolt shows a storm, never a recommendation to go out.
@@ -48,6 +52,10 @@ arduino-cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,PartitionScheme=huge_ap
 The frame rotates through 40 [credited photographs](media/PHOTOS.md), ten each for fish, mountain biking, kiteboarding and storms. They illustrate activities and conditions and are not live views. Each category starts at a random position and cycles every three minutes by default. In **Display**, change the interval to 30–900 seconds or select **Fixed** for the four built-in images, one per category.
 
 The frame checks [photos.json](media/photos.json) every six hours. To expand the collection, add credited 800 × 336 baseline JPEGs under 240,000 bytes each to the media folder and append filenames to the appropriate list in fish, bike, kite, storm order. To use your own host, configure the HTTPS folder URL under **Sources**. Use a trusted certificate and direct links. Run `python3 tools/embed_photos.py` before compiling to replace the built-in photos.
+
+## Display refresh
+
+The RGB driver uses two scan buffers in PSRAM with a 13 MHz pixel clock. The frame submits a completed image and waits for the display to advance before reusing the old buffer. It avoids decoding the photo every second. Check for flashing with a still photo, during a photo change and during a forecast update. If speckles persist, compare the startup screen and a static settings screen at 100% brightness with a known-good power source. These steps help separate rendering, backlight and power issues.
 
 ## Display artwork
 

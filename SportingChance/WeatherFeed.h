@@ -104,17 +104,20 @@ constexpr int HOURS = 24 * (DAYS + 2);
 struct Series {
   float wind[HOURS], gust[HOURS], rain[HOURS], wave[HOURS], period[HOURS], water[HOURS];
   int code[HOURS];
+  float height[HOURS + 24];
 };
 bool updateWeather() {
   const String q = "?latitude=24.05&longitude=-109.99&timezone=America%2FMazatlan&past_days=2&"
-                   "forecast_days=7&timeformat=unixtime&hourly=";
+                   "timeformat=unixtime&hourly=";
   const String urls[] = {
       "https://api.open-meteo.com/v1/forecast" + q +
-          "wind_speed_10m,wind_gusts_10m,weather_code,precipitation&wind_speed_unit=kn",
+          "wind_speed_10m,wind_gusts_10m,weather_code,precipitation&wind_speed_unit=kn&forecast_"
+          "days=7&daily=sunrise,sunset",
       "https://marine-api.open-meteo.com/v1/marine" + q +
-          "wave_height,wave_period,sea_surface_temperature"};
+          "wave_height,wave_period,sea_surface_temperature,sea_level_height_msl&forecast_days=8"};
   int64_t now = time(nullptr);
-  Week result;
+  static Week result;
+  result = Week{};
   result.day = localDay(now);
   result.fetched = now;
   static Series s;
@@ -128,12 +131,24 @@ bool updateWeather() {
     JsonDocument d(&ram);
     bool valid = n && !deserializeJson(d, buf, n);
     auto h = d["hourly"].as<JsonObject>();
-    valid = valid && h["time"].size() == HOURS &&
+    valid = valid && h["time"].size() >= HOURS &&
             h["time"][0].as<int64_t>() == (result.day - 2) * 86400 + OFFSET;
     if (!m && (!valid || h["wind_speed_10m"].size() != HOURS || h["weather_code"].size() != HOURS))
       break;
-    if (!m)
+    if (!m) {
       weather = true;
+      for (int i = 0; i < DAYS; i++) {
+        int64_t midnight = (result.day + i) * 86400LL + OFFSET;
+        auto daily = d["daily"];
+        result.extra[i].rise = solarMinute(daily["sunrise"][i + 2].as<int64_t>(), midnight);
+        result.extra[i].set = solarMinute(daily["sunset"][i + 2].as<int64_t>(), midnight);
+      }
+    } else {
+      for (int i = 0; i < HOURS + 24; i++) {
+        auto value = h["sea_level_height_msl"][i];
+        s.height[i] = valid && value.is<float>() ? value.as<float>() : NAN;
+      }
+    }
     for (int i = 0; i < HOURS; i++) {
       auto val = [&](const char *key) { return valid ? h[key][i] | -1.f : -1.f; };
       if (m) {
@@ -154,6 +169,11 @@ bool updateWeather() {
   for (int i = 0; i < DAYS; i++)
     result.d[i] = forecast(s.wind, s.gust, s.code, s.rain, s.wave, s.period, s.water, 48 + i * 24,
                            i ? 0 : (now - OFFSET) % 86400 / 3600, settings.first, settings.last);
+  for (int i = 0; i < DAYS; i++) {
+    int start = 48 + i * 24;
+    memcpy(result.extra[i].wind, s.wind + start, sizeof result.extra[i].wind);
+    tideTurns(result.extra[i], s.height, HOURS + 24, start);
+  }
   xQueueOverwrite(forecasts, &result);
   return true;
 }

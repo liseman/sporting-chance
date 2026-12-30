@@ -32,9 +32,41 @@ void startPhone() {
     }
     int day = localDay(now) + delta;
     auto &r = manual.data[src - 1][day % 7];
-    if (s.arg("remove") == "1")
+    if (s.arg("remove") == "1") {
       r = {};
-    else {
+      if (src == 2)
+        localHours[day % 7] = HourRow{};
+    } else if (src == 2 && s.arg("hours").length()) {
+      HourRow row;
+      row.day = day;
+      row.issued = now;
+      int h = s.arg("start").toInt();
+      String values = s.arg("hours");
+      const char *at = values.c_str();
+      int n = 0;
+      while (*at) {
+        if (isspace(*at) || *at == ',') {
+          at++;
+          continue;
+        }
+        char *end = nullptr;
+        float v = strtof(at, &end);
+        if (end == at || h < 0 || h > 23 || !isfinite(v) || v < 0 || v > 120 ||
+            (*end && !isspace(*end) && *end != ',')) {
+          s.send(400, "text/plain", "Use consecutive hourly wind speeds in knots within one day.");
+          return;
+        }
+        row.wind[h++] = v;
+        n++;
+        at = end;
+      }
+      if (n < 2) {
+        s.send(400, "text/plain", "Provide at least two hourly values.");
+        return;
+      }
+      localHours[day % 7] = row;
+      r = {};
+    } else {
       String str = s.arg("knots");
       char *end = nullptr;
       float v = strtof(str.c_str(), &end);
@@ -43,7 +75,11 @@ void startPhone() {
         return;
       }
       r = {day, src, now, v};
+      if (src == 2)
+        localHours[day % 7] = HourRow{};
     }
+    if (src == 2)
+      pref.putBytes("hours", localHours, sizeof localHours);
     pref.putBytes("wind", &manual, sizeof manual);
     s.send(200, "text/html",
            "<meta name=viewport content='width=device-width'><h2>Saved</h2>Close settings on the "

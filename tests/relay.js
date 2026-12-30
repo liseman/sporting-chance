@@ -12,3 +12,14 @@ vm.runInNewContext(["Parser","Code"].map(f=>fs.readFileSync("relay/"+f+".gs","ut
 assert(data.doGet({parameter:{key:"wrong"}}).error);assert.equal(reads,0);
 const r=data.doGet({parameter:{key}});assert.deepEqual(r.rows.map(v=>[v.source,v.knots]),[[2,11],[1,17]]);
 console.log("Simulated mailbox and authorization passed");
+const local="Forecast La Ventana tomorrow\n09:00 11 kt\n10:00 15.5 knots\n12:00 20 kts";
+const hourly=data.hourlyKite(local,200000,200060);
+assert.equal(hourly.wind[9],11);
+assert.equal(hourly.wind[10],15.5);
+assert.equal(hourly.wind[11],null);
+assert.equal(hourly.wind[12],20);
+assert.equal(data.hourlyKite(local+"\n10:00 3 kt",200000,200060),null);
+assert.equal(data.hourlyKite(local+" UTC",200000,200060),null);
+assert.equal(data.hourlyKite(local,200000,270060),null);
+assert.equal(data.hourlyKite("Forecast La Ventana today 15 kt",200000,200060),null);
+console.log('Hourly relay checks passed');

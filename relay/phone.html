@@ -3,13 +3,26 @@
 <h2>Sporting Chance</h2>
 <form method=post action=/wind>
 Frame PIN<input name=pin required inputmode=numeric maxlength=8>
-<select name=source><option value=1>Más Viento / Ventana View</option><option value=2>iKitesurf Pro</option></select>
+<select name=source id=source><option value=1>Más Viento / Ventana View</option><option value=2>iKitesurf Pro</option></select>
 <select name=day id=day></select>
-<small>Paste one forecast here. Only the number you confirm goes to your frame.</small>
+<div id=hourly hidden><small>iKitesurf hourly wind in knots. Use one local day, consecutive hours, no gusts. Leave blank for a single forecast.</small>
+<p>First hour (0–23)</p><input type=number name=start min=0 max=23 value=0 required>
+<textarea id=hours name=hours placeholder="12 14 15 18 20 19"></textarea></div>
+<div id=single><small>Paste one forecast here. Only the number you confirm goes to your frame.</small>
 <textarea id=raw placeholder="La Ventana today 16–20 kt"></textarea>
-<div id=help></div>Wind in knots<input name=knots id=wind type=number step=0.1 min=0 max=120 required>
+<div id=help></div>Wind in knots<input name=knots id=wind type=number step=0.1 min=0 max=120 required></div>
 <button>Confirm forecast</button><button name=remove value=1 formnovalidate>Clear selected manual forecast</button></form>
 <script>
+function mode(){
+ const get=id=>document.getElementById(id);
+ const kite=get("source").value==="2";
+ get("hourly").hidden=!kite;
+ const use=kite && !!get("hours").value.trim();
+ get("single").hidden=use;
+ get("wind").disabled=use;
+}
+for(const id of ["source","hours"])document.getElementById(id).oninput=mode;
+mode();
 PARSER
 for(let i=0;i<7;i++)document.querySelector('#day').add(new Option(i?new Date(Date.now()+86400000*i).toLocaleDateString('en-US',{timeZone:'America/Mazatlan',weekday:'long',month:'short',day:'numeric'}):'Today',i));
 document.querySelector('#raw').oninput=function(){
