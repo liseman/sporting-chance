@@ -3,7 +3,7 @@
 #include <WiFiUdp.h>
 constexpr char DEFAULT_FEED[] =
     "https://raw.githubusercontent.com/liseman/sporting-chance/main/media/";
-String feed, station;
+String feed, station, relay;
 WiFiUDP udp;
 Week week;
 QueueHandle_t forecasts, clips;
@@ -59,7 +59,7 @@ struct Sink {
   bool bad;
 };
 esp_err_t onHttp(esp_http_client_event_t *e) {
-  if (e->event_id == HTTP_EVENT_ON_DATA) {
+  if (e->event_id == HTTP_EVENT_ON_DATA && esp_http_client_get_status_code(e->client) == 200) {
     auto &s = *static_cast<Sink *>(e->user_data);
     if (e->data_len > s.max - s.n) {
       s.bad = true;
@@ -80,7 +80,9 @@ int getData(String url, uint8_t *dst, int limit) {
   cfg.timeout_ms = 12000;
   cfg.user_data = &sink;
   cfg.event_handler = onHttp;
-  cfg.disable_auto_redirect = true;
+  cfg.disable_auto_redirect = !url.startsWith("https://script.google.com/macros/s/");
+  cfg.max_redirection_count = 2;
+  cfg.buffer_size = 4096;
   auto client = esp_http_client_init(&cfg);
   if (!client)
     return 0;
@@ -155,6 +157,7 @@ bool updateWeather() {
   xQueueOverwrite(forecasts, &result);
   return true;
 }
+#include "Sources.h"
 constexpr int MAX_CLIP = 950000;
 std::atomic<int> wanted{UNKNOWN};
 void network(void *) {
@@ -168,15 +171,19 @@ void network(void *) {
     int64_t now = time(nullptr);
     if (WiFi.status() != WL_CONNECTED || now < 1700000000)
       continue;
+    if (relay.length() && now >= nextImport) {
+      nextImport = now + 900;
+      readRelay(now);
+    }
     if (now >= due) {
       int64_t nextMidnight = (localDay(now) + 1) * 86400 + OFFSET;
       due = std::min<int64_t>(nextMidnight, now + (updateWeather() ? 1200 : 90));
     }
-    if (!feed.length() || settings.photos)
+    if (!feed.length())
       continue;
     if (now >= nextList) {
       uint8_t *buf = (uint8_t *)ps_malloc(32768);
-      int n = getData(feed + "index.json", buf, 32768);
+      int n = getData(feed + (settings.photos ? "photos.json" : "index.json"), buf, 32768);
       JsonDocument fresh(&ram);
       bool ok = n && !deserializeJson(fresh, (const uint8_t *)buf, n) && fresh.is<JsonArray>() &&
                 fresh.size() == 4;
@@ -194,10 +201,12 @@ void network(void *) {
     if (!a.size())
       continue;
     String file = a[turn[m]++ % a.size()] | "";
-    if (!file.endsWith(".scv") || file.indexOf('/') >= 0 || file.indexOf("..") >= 0)
+    if (!file.endsWith(settings.photos ? ".jpg" : ".scv") || file.indexOf('/') >= 0 ||
+        file.indexOf("..") >= 0)
       continue;
-    auto p = (uint8_t *)ps_malloc(MAX_CLIP);
-    int n = getData(feed + file, p, MAX_CLIP);
+    int limit = settings.photos ? 240000 : MAX_CLIP;
+    auto p = (uint8_t *)ps_malloc(limit);
+    int n = getData(feed + file, p, limit);
     Video v{p, n, m};
     if (!n || xQueueSend(clips, &v, 0) != pdTRUE)
       free(p);

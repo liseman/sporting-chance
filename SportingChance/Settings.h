@@ -8,7 +8,7 @@ struct Control {
 };
 Control controls[] = {{"Background", &settings.photos, 0, 1, 1, "Video", "Photo"},
                       {"Brightness %", &settings.brightness, 10, 100, 5},
-                      {"New clip / sec", &settings.rotate, 30, 900, 30},
+                      {"Rotate / sec", &settings.rotate, 30, 900, 30},
                       {"Home / sec", &settings.timeout, 10, 120, 10},
                       {"Fish below", &settings.low, 1, 20, 1},
                       {"Kite above", &settings.high, 5, 40, 1},
@@ -22,6 +22,7 @@ Control controls[] = {{"Background", &settings.photos, 0, 1, 1, "Video", "Photo"
                       {"Home screen", &settings.now, 0, 1, 1, "Today", "Live"},
                       {"Wi-Fi / media", nullptr},
                       {"Restore defaults", nullptr}};
+#include "ImportPage.h"
 int page = -1;
 Options pending;
 void brightness(int percent) { ledcWrite(2, percent * 255 / 100); }
@@ -33,9 +34,15 @@ void menu() {
   screen->fillScreen(navy);
   for (int i = 0; i < 4; i++)
     button(9 + i * 197, 10, 190, titles[i], page == i ? 0x0334 : 0x1947);
+  if (page == 3) {
+    label(400, 94,
+          phone ? "Import wind    http://" + WiFi.localIP().toString() + "    PIN  " + pairing
+                : String("Connect Wi-Fi for phone import"),
+          1, colors[0]);
+  }
   for (int i = 0; i < 4; i++) {
     auto &c = controls[page * 4 + i];
-    int y = 82 + i * 79;
+    int y = page == 3 ? 119 + i * 70 : 82 + i * 79;
     if (!c.value) {
       button(50, y, 700, c.name);
       continue;
@@ -61,7 +68,7 @@ void portal() {
   server.on("/", HTTP_GET, [&]() {
     server.send(
         200, "text/html",
-        R"HTML(<meta name=viewport content="width=device-width,initial-scale=1"><style>body{margin:8%;font:18px system-ui;background:#081324;color:white}input,button{width:100%;padding:12px;margin:8px 0 20px;border:0;border-radius:10px}button{background:turquoise}</style><h2>Sporting Chance</h2><form method=post action=/save>2.4 GHz network (blank keeps current)<input name=s maxlength=32>Password<input type=password name=p maxlength=63>Tempest ST- serial (blank listens to all)<input name=t maxlength=32>Video folder URL (blank keeps current, default resets, off disables)<input name=f maxlength=350><button>Save and restart</button></form>)HTML");
+        R"HTML(<meta name=viewport content="width=device-width,initial-scale=1"><style>body{margin:8%;font:18px system-ui;background:#081324;color:white}input,button{width:100%;padding:12px;margin:8px 0 20px;border:0;border-radius:10px}button{background:turquoise}</style><h2>Sporting Chance</h2><form method=post action=/save>2.4 GHz network (blank keeps current)<input name=s maxlength=32>Password<input type=password name=p maxlength=63>Tempest ST- serial (blank listens to all)<input name=t maxlength=32>Media folder URL (blank keeps current, default resets, off disables)<input name=f maxlength=350>Private email relay URL (optional, off removes)<input type=password name=r maxlength=512><button>Save and restart</button></form>)HTML");
   });
   server.on("/save", HTTP_POST, [&]() {
     String s = server.arg("s"), f = server.arg("f");
@@ -73,6 +80,17 @@ void portal() {
     if (f.length() && f != "default" && f != "off" && !f.startsWith("https://")) {
       server.send(400, "text/plain", "Use HTTPS");
       return;
+    }
+    String r = server.arg("r");
+    r.trim();
+    if (r == "off")
+      pref.remove("relay");
+    else if (r.length()) {
+      if (!r.startsWith("https://script.google.com/macros/s/") || r.indexOf("/exec?key=")<0) {
+        server.send(400, "text/plain", "Check relay URL");
+        return;
+      }
+      pref.putString("relay", r);
     }
     if (s.length()) {
       pref.putString("ssid", s);
@@ -108,11 +126,15 @@ void portal() {
   ESP.restart();
 }
 void menuTap(int x, int y) {
-  if (y < 75)
+  if (y < 75) {
+    stopPhone();
     page = min(3, x / 200);
-  else if (y >= 402) {
+    if (page == 3)
+      startPhone();
+  } else if (y >= 402) {
     if (x < 380) {
       page = -1;
+      stopPhone();
       brightness(settings.brightness);
       return;
     }
@@ -121,7 +143,10 @@ void menuTap(int x, int y) {
       ESP.restart();
     }
   } else {
-    int i = page * 4 + constrain((y - 82) / 79, 0, 3);
+    if (page == 3 && y < 119)
+      return;
+    int i =
+        page * 4 + (page == 3 ? constrain((y - 119) / 70, 0, 3) : constrain((y - 82) / 79, 0, 3));
     auto &c = controls[i];
     if (i == 14) {
       pref.putBytes("opts", &pending, sizeof pending);

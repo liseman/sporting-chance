@@ -6,3 +6,4 @@ __pycache__/
 .DS_Store
 build/
 secrets.h
+!firmware/SportingChance.bin

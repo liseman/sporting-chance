@@ -4,19 +4,17 @@ A seven-day wind and water display for La Ventana, Baja California Sur. Designed
 
 The frame gets its forecast directly from Open-Meteo and listens for a local Tempest hub. It plays silent video or displays a full-resolution still above the four-day strip. No API keys, SD card, Cloudflare or always-on computer required. The GitHub media library is optional.
 
-## Install
+## Get started
 
-1. Back up the original firmware first if you want to restore the factory demo. Connect through the USB serial port with a data cable. Use a stable 5 V supply rated for the board.
-2. For the prebuilt image, use esptool v5 and the merged binary supplied with the download. Replace PORT with the serial device. This writes the first 4 MB including settings. Do not flash the smaller application file at zero.
+**[Installation and recovery guide](INSTALL.md)** · [Firmware](firmware/SportingChance.bin) · [Connecting weather sources](relay/README.md)
 
-   ```sh
-   esptool --chip esp32s3 --port PORT read-flash 0 ALL factory.bin
-   esptool --chip esp32s3 --port PORT write-flash 0x0 SportingChance.bin
-   ```
+On a Mac, unzip the project and run `bash install-mac.sh` in the project folder. The installer checks the image, backs up the connected ESP32-S3 and prompts before writing. The merged image overwrites the first 4 MiB, including preferences.
 
-3. On first boot join **Sporting Chance** on your phone using the eight digits on screen. Stay connected even if the phone reports no internet. Open **http://192.168.4.1** and enter your 2.4 GHz Wi-Fi credentials. Optionally enter the Tempest device serial starting with ST- if multiple hubs are nearby. Leave the video URL blank for this repository.
-4. The frame restarts. Allow time for Wi-Fi, NTP and the forecast. On the same LAN the Tempest observation usually follows within a minute. Client isolation or a guest VLAN may block the UDP broadcast. To update credentials open **••• → Device → Wi-Fi / media**. This saves pending settings and restarts the temporary access point. A blank network keeps the previous credentials. A blank sensor field accepts any local Tempest. The setup page is HTTP inside the temporary password-protected Wi-Fi network. Preferences are in local NVS and are not encrypted by this sketch.
-5. To undo the firmware change, write factory.bin back at 0x0 using the same command. Never publish your backups or device credentials.
+Join the Sporting Chance Wi-Fi network with the password on the panel and open **http://192.168.4.1**. Configure 2.4 GHz Wi-Fi and leave optional fields blank to start. Keep the panel on the same LAN as the Tempest hub. Setup uses HTTP on a temporary password-protected network. Local preferences are unencrypted.
+
+## Add a local forecast
+
+Open **••• → Device**. On a phone on the same LAN, visit the displayed address. Enter the temporary PIN, select a day and confirm the wind from Más Viento, The Ventana View or iKitesurf Pro. No provider logins go to the frame. An optional read-only Gmail relay imports supported forecast emails. Follow the [source guide](relay/README.md) to enable it. This does not automatically read Facebook or a paid iKitesurf account.
 
 ## Build from source
 
@@ -34,14 +32,14 @@ arduino-cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,PartitionScheme=huge_ap
 - Tap an edge to move a day or a lower tile to jump. Tap the day label to return to today or switch TODAY / NOW. The home timeout defaults to 30 seconds.
 - Tap the center for wind, gust, strongest two-hour window, 09:00 water temperature, wave height, period and estimated clarity. Tap again to close.
 - Tap the three dots for playback mode, brightness, clip interval, home timeout, activity thresholds, local start and end hours, lightning range and hold, forecast storm override, local sensor, touch inversion and default view. Save restarts. Cancel discards pending changes. Restore defaults resets the controls on Save and keeps network settings.
-- NOW uses the Tempest report average, converted from m/s to knots. A three-minute gap blanks that reading. TODAY uses the strongest average of two consecutive hourly forecast values from 08:00 to 18:00 local time by default, including elapsed hours. A calm morning can still be a kite day. Thresholds use unrounded speeds. The integer readout rounds away from a boundary if necessary to match the icon. Detail shows one decimal.
+- NOW uses the Tempest report average, converted from m/s to knots. A three-minute gap blanks that reading. Without an imported forecast, TODAY uses the strongest average of two consecutive hourly forecast values from 08:00 to 18:00 local time by default, including elapsed hours. A calm morning can still be a kite day. Thresholds use unrounded speeds. The integer readout rounds away from a boundary if necessary to match the icon. Detail shows one decimal.
 - Below 6 is spearfishing, 6 through 14 is biking and above 14 is kiteboarding. A forecast thunderstorm (WMO 95, 96 or 99) in the selected day overrides wind. Elapsed hours are excluded for storms today. Local strikes within 40 km override today for 30 minutes by default. The bolt shows a storm, never a recommendation to go out. Storm clips include lightning flashes. Select Photo to avoid motion.
 - Forecasts expire after three hours. An unavailable reading shows dashes. The frame retries weather every 20 minutes or 90 seconds after failure. Forecast data needs internet and a synchronized clock. Local broadcast data is unauthenticated.
-- Estimated visibility is a **rough exposure indicator** using 48 hours of wave height and precipitation and 24 hours of wind before 09:00. It is not measured underwater range. No tide, current, satellite clarity, direction or official warning feed is included. The frame cannot establish that any activity is safe. Check local conditions and official warnings. Más Viento and iKitesurf Pro are not connected.
+- Estimated visibility is a **rough exposure indicator** using 48 hours of wave height and precipitation and 24 hours of wind before 09:00. It is not measured underwater range. No tide, current, satellite clarity, direction or official warning feed is included. The frame cannot establish that any activity is safe. Check local conditions and official warnings.
 
 ## Media and refresh
 
-Video uses a 400 × 168 baseline JPEG sequence scaled 2× to the 800 × 336 hero region, targeting 10 fps. The processor and memory bandwidth determine actual playback. Photo uses four embedded 800 × 336 images. One short loop per mode is built into flash. A background task downloads one longer clip to PSRAM, then plays it repeatedly while offline. On a mode change the matching embedded loop is available immediately. Longer clips rotate every three minutes by default. Each boot randomizes the starting index. At 600 KB per clip, continuous use at this interval transfers roughly 288 MB/day.
+Video uses a 400 × 168 baseline JPEG sequence scaled 2× to the 800 × 336 hero region, targeting 10 fps. The processor and memory bandwidth determine actual playback. Photo mode rotates through 40 generated photographic backgrounds (ten per mode) using [photos.json](media/photos.json), with four embedded 800 × 336 fallbacks. Set the rotation to 30–900 seconds in Playback. The files are illustrative and do not show actual local weather. One short loop per mode is built into flash. A background task downloads one longer clip to PSRAM, then plays it repeatedly while offline. On a mode change the matching embedded loop is available immediately. Longer clips rotate every three minutes by default. Each boot randomizes the starting index. At 600 KB per clip, continuous use at this interval transfers roughly 288 MB/day.
 
 [Video credits and licenses](media/CREDITS.md) · [Discovered clip credits](media/fresh.json)
 

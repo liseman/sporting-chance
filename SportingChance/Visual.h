@@ -31,13 +31,19 @@ void icon(Mode m, int x, int y, int z = 1) {
       screen->drawCircle(x + a * z, y + b * z, r * z - i, c);
   };
   if (m == FISH) {
-    screen->fillRoundRect(x - 24 * z, y - 10 * z, 39 * z, 22 * z, 9 * z, c);
-    screen->fillRoundRect(x - 20 * z, y - 6 * z, 31 * z, 14 * z, 6 * z, navy);
-    line(-9, 10, -5, 4);
-    line(-5, 4, 0, 10);
-    line(21, -18, 21, 12);
-    line(21, 12, 16, 18);
-    line(16, 18, 8, 18);
+    // Tail, curved body, crossed eye and downward spear from the pencil sketch.
+    line(-26, -11, -26, 12, 1);
+    line(-26, -11, -14, 1, 1);
+    line(-26, 12, -14, 1, 1);
+    const int pts[][2] = {{-14, 1}, {-7, -5}, {1, -9},  {9, -10}, {16, -8}, {22, -5}, {26, -1},
+                          {25, 4},  {20, 9},  {14, 13}, {7, 14},  {0, 12},  {-7, 7},  {-14, 1}};
+    for (int i = 1; i < 14; i++)
+      line(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], 1);
+    line(16, -5, 20, -1, 1);
+    line(20, -5, 16, -1, 1);
+    line(9, -20, 5, 4, 1);
+    line(-1, -1, 5, 4, 1);
+    line(5, 4, 12, 0, 1);
   } else if (m == BIKE) {
     ring(-15, 7, 11);
     ring(15, 7, 11);
@@ -141,7 +147,33 @@ int photoPixels(JPEGDRAW *b) {
 }
 void photo(Mode m) {
   screen->fillScreen(navy);
-  if (m != UNKNOWN && jpeg.openFLASH(photos[m], photosSizes[m], photoPixels)) {
+  if (active.data && active.mode != m) {
+    free(active.data);
+    active = {};
+  }
+  Video v;
+  if (xQueueReceive(clips, &v, 0)) {
+    if (v.mode == m && v.size > 100 && v.data[0] == 255 && v.data[1] == 216) {
+      free(active.data);
+      active = v;
+    } else
+      free(v.data);
+  }
+  if (m == UNKNOWN)
+    return;
+  if (active.data) {
+    bool ok = false;
+    if (jpeg.openRAM(active.data, active.size, photoPixels)) {
+      if (jpeg.getWidth() == 800 && jpeg.getHeight() == 336)
+        ok = jpeg.decode(0, 0, 0);
+      jpeg.close();
+    }
+    if (ok)
+      return;
+    free(active.data);
+    active = {};
+  }
+  if (jpeg.openFLASH(photos[m], photosSizes[m], photoPixels)) {
     jpeg.decode(0, 0, 0);
     jpeg.close();
   }

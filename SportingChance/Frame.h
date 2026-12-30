@@ -23,7 +23,14 @@ void render() {
   bool strike = settings.tempest && struck && now - struck < settings.hold * 60;
   auto get = [&](int d) {
     int i = day - week.day + d;
-    return valid && i >= 0 && i < DAYS ? week.d[i] : Day{};
+    Day a = valid && i >= 0 && i < DAYS ? week.d[i] : Day{};
+    Reading r = bestReading(day + d, now);
+    if (r.source) {
+      a.knots = r.knots;
+      a.hour = -1;
+      a.gust = -1;
+    }
+    return a;
   };
   auto alarm = [&](int d, Day a) {
     return (!d && strike) || (settings.storm && a.storm >= (d ? 0 : hour));
@@ -32,7 +39,8 @@ void render() {
     return d == 0 ? "TODAY" : now < 1700000000 ? "--" : weekdays[(day + d + 4) % 7];
   };
   Day a = get(offsetDay);
-  bool current = !offsetDay && (liveView || (!valid && fresh));
+  auto report = bestReading(day + offsetDay, now);
+  bool current = !offsetDay && (liveView || (!valid && fresh && !report.source));
   float k = current ? (fresh ? live : -1) : a.knots;
   Mode m = modeFor(k, alarm(offsetDay, a));
   wanted = m;
@@ -45,7 +53,9 @@ void render() {
     screen->fillRoundRect(35, 18, 730, 300, 20, navy);
     label(400, 53,
           name(offsetDay) + "    /    " +
-              (a.hour < 0 ? "--" : String(a.hour) + ":00 - " + String(a.hour + 2) + ":00"),
+              (report.source
+                   ? String(report.source == 1 ? "Mas Viento" : "iKitesurf")
+                   : (a.hour < 0 ? "--" : String(a.hour) + ":00 - " + String(a.hour + 2) + ":00")),
           1, accent);
     label(209, 110, "Wind   " + measure(a.knots, ""));
     label(575, 110, "Gust   " + measure(a.gust, ""));
@@ -123,6 +133,10 @@ void setup() {
     portal();
   feed = pref.getString("feed", DEFAULT_FEED);
   station = pref.getString("sensor", "");
+  relay = pref.getString("relay", "");
+  if (pref.getBytesLength("wind") == sizeof manual)
+    pref.getBytes("wind", &manual, sizeof manual);
+  inbox = xQueueCreate(1, sizeof(Imports));
   forecasts = xQueueCreate(1, sizeof(Week));
   clips = xQueueCreate(1, sizeof(Video));
   WiFi.persistent(false);
@@ -141,6 +155,16 @@ void loop() {
     WiFi.reconnect();
     lastRetry = tick;
   }
+  if (phone) {
+    phone->handleClient();
+    if (millis() - opened > 300000) {
+      stopPhone();
+      page = 0;
+      menu();
+    }
+  }
+  if (xQueueReceive(inbox, &remote, 0))
+    dirty = true;
   if (settings.tempest)
     listenTempest();
   if (xQueueReceive(forecasts, &week, 0))
