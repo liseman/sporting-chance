@@ -8,7 +8,7 @@ For a standard V3.0 panel already running Sporting Chance, unzip the latest proj
 
 ## Check the new display driver
 
-The first boot of this build requests a 24 MHz pixel clock. The previous firmware’s clock preference is preserved separately. After updating, check that the bottom edge below the four forecast tiles stays solid. Select **••• → Display → Test display**. Look for two continuous borders and stationary color bars. Tap to return. If speckles or shifting appear, tap **−** once for 20 MHz. For the previous default select 16 MHz. If the panel is unreadable at startup, use the previous Scan package and run its ROM update to roll back. Change one setting at a time. Save only a stable setting. Reset restores the last saved timing if a preview is unreadable.
+This build uses Elecrow's V3.0 buffer settings and resets the display to 24 MHz and 100% brightness on first boot. Leave both at their defaults for the first test. Serial output should show `Elecrow V3 RGB, 24 MHz`. Select **••• → Display → Test display** and check both borders. Tap to return, then check that the photo stays above the forecast tiles and the bottom edge stays solid through a photo change. If needed, try 20 MHz with **−**. To revert the driver, run the earlier package's ROM update. You may need to readjust brightness.
 
 ## Update a frame already running Sporting Chance on Mac with a backup
 

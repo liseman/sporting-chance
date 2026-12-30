@@ -1,7 +1,13 @@
 #pragma once
 #include "Photos.h"
 
-GFXcanvas16 *screen;
+// GFX supplies drawing primitives only. The panel owns both RGB565 buffers.
+class PanelCanvas : public GFXcanvas16 {
+public:
+  PanelCanvas() : GFXcanvas16(800, 480, false) { select(1); }
+  void select(int index) { buffer = static_cast<uint16_t *>(rgbFrames[index]); }
+};
+PanelCanvas *screen;
 JPEGDEC jpeg;
 const uint16_t navy = 0x0863, white = 0xffff, dim = 0x9d15;
 const char *weekdays[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
@@ -16,13 +22,20 @@ void label(int x, int y, String s, int size = 1, uint16_t color = white, bool bi
   screen->print(s);
 }
 #include "Ink.h"
-// Render into the independent GFX canvas. The driver copies to the single
-// continuous DMA framebuffer and synchronizes its PSRAM cache.
+// Same handoff as Elecrow's presentFrameBuffer: submit, then wait for VSYNC.
 void show() {
-  uint32_t before = scans, start = millis();
-  while (scans == before && millis() - start < 55)
-    delay(1);
-  ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(lcd, 0, 0, 800, 480, screen->getBuffer()));
+  const int drawn = screen->getBuffer() == rgbFrames[1] ? 1 : 0;
+  const uint32_t before = scans;
+  ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(lcd, 0, 0, 800, 480, rgbFrames[drawn]));
+  const int64_t deadline = esp_timer_get_time() + 50000;
+  while (scans == before) {
+    if (esp_timer_get_time() >= deadline) {
+      Serial.println("RGB VSYNC timeout");
+      break;
+    }
+    taskYIELD();
+  }
+  screen->select(1 - drawn);
 }
 PhotoFile active{};
 int photoPixels(JPEGDRAW *b) {

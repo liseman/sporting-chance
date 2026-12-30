@@ -110,10 +110,12 @@ bool tap(int &x, int &y) {
 }
 // Keep the timing preference separate to retain existing Options across upgrades.
 constexpr uint8_t panelMHz[] = {13, 16, 18, 20, 24};
+// Elecrow V3.0 course example and bundled LovyanGFX Bus_RGB.cpp, revision 5091413.
 constexpr int defaultClock = 4;
+void *rgbFrames[2] = {};
 static_assert(panelMHz[defaultClock] == 24, "Default LCD pixel clock must be 24 MHz");
-// Keep the previous firmware's clockIdx untouched for rollback.
-constexpr char clockKey[] = "clock24Idx";
+// Ignore saved experimental timings on first use, retain them for rollback.
+constexpr char clockKey[] = "ecClockIdx";
 int savedClock = defaultClock, previewClock = defaultClock;
 volatile uint32_t scans = 0;
 bool IRAM_ATTR scanComplete(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *,
@@ -142,14 +144,14 @@ void panelInit() {
   pinMode(38, OUTPUT);
   digitalWrite(38, LOW);
   esp_lcd_rgb_panel_config_t p = {};
-  p.clk_src = LCD_CLK_SRC_DEFAULT;
+  p.clk_src = LCD_CLK_SRC_PLL160M;
   auto &t = p.timings;
   savedClock = pref.getUChar(clockKey, defaultClock);
   if (savedClock >= int(sizeof panelMHz))
     savedClock = defaultClock;
   previewClock = savedClock;
   t.pclk_hz = panelMHz[savedClock] * 1000000UL;
-  Serial.printf("LCD direct DMA, %d MHz\n", panelMHz[savedClock]);
+  Serial.printf("Elecrow V3 RGB, %d MHz\n", panelMHz[savedClock]);
   t.h_res = 800;
   t.v_res = 480;
   t.hsync_pulse_width = 48;
@@ -158,11 +160,16 @@ void panelInit() {
   t.vsync_pulse_width = 31;
   t.vsync_back_porch = 13;
   t.vsync_front_porch = 1;
+  t.flags.hsync_idle_low = 0;
+  t.flags.vsync_idle_low = 0;
+  t.flags.de_idle_high = 0;
   t.flags.pclk_active_neg = 1;
+  t.flags.pclk_idle_high = 0;
   p.data_width = 16;
   p.bits_per_pixel = 16;
-  p.num_fbs = 1;
-  p.bounce_buffer_size_px = 0;
+  p.num_fbs = 2;
+  p.bounce_buffer_size_px = 800 * 10;
+  p.dma_burst_size = 64;
   p.flags.fb_in_psram = 1;
   p.hsync_gpio_num = 39;
   p.vsync_gpio_num = 40;
@@ -177,7 +184,9 @@ void panelInit() {
   ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(lcd, &callbacks, nullptr));
   ESP_ERROR_CHECK(esp_lcd_panel_reset(lcd));
   ESP_ERROR_CHECK(esp_lcd_panel_init(lcd));
-  digitalWrite(2, HIGH);
+  ESP_ERROR_CHECK(esp_lcd_rgb_panel_get_frame_buffer(lcd, 2, &rgbFrames[0], &rgbFrames[1]));
+  for (void *frame : rgbFrames)
+    memset(frame, 0, 800 * 480 * sizeof(uint16_t));
   delay(200);
   if (!findTouch()) {
     resetTouch(true);

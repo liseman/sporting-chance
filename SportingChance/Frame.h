@@ -157,15 +157,15 @@ void setup() {
       delay(1000);
   }
   panelInit();
-  screen = new GFXcanvas16(800, 480);
+  screen = new PanelCanvas();
   screen->setTextWrap(false);
   if (!screen->getBuffer())
     abort();
-  ledcAttach(2, 5000, 8);
-  brightness(settings.brightness);
+
   bool setupRequested = pref.getBool("setup", false);
   if (setupRequested)
     pref.remove("setup");
+  brightness(settings.brightness);
   bootSetup(setupRequested);
   feed = pref.getString("feed", DEFAULT_FEED);
   station = pref.getString("sensor", "");

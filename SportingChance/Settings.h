@@ -25,7 +25,21 @@ Control controls[] = {{"Photos", &settings.fixed, 0, 1, 1, "Rotate", "Fixed"},
 #include "ImportPage.h"
 int page = -1;
 Options pending;
-void brightness(int percent) { ledcWrite(2, percent * 255 / 100); }
+void brightness(int percent) {
+  static bool pwm = false;
+  if (percent >= 100) {
+    if (pwm)
+      ledcDetach(2);
+    pwm = false;
+    pinMode(2, OUTPUT);
+    digitalWrite(2, HIGH);
+  } else {
+    if (!pwm)
+      pwm = ledcAttach(2, 5000, 8);
+    if (pwm)
+      ledcWrite(2, percent * 255 / 100);
+  }
+}
 void button(int x, int y, int w, String text, uint16_t color = 0x21c9) {
   screen->fillRoundRect(x, y, w, 57, 13, color);
   label(x + w / 2, y + 28, text);

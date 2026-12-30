@@ -167,20 +167,24 @@ void bootSetup(bool requested) {
     pref.remove("usePhone");
     portal();
   }
-  screen->fillScreen(navy);
-  label(400, 83, "Sporting Chance", 1, white, true);
-  label(400, 180, expander ? "V3.0    /    PCA9557 detected" : "PCA9557 not detected");
-  label(400, 240,
-        touchAddr ? String("Goodix ") + product + "    /    0x" + String(touchAddr, HEX)
-                  : String("Touch controller not detected"),
-        1, colors[0]);
-  label(400, 325, "Tap to test touch and open setup");
-  label(400, 394, "USB serial 115200    /    w for phone setup", 1, dim);
+  auto drawStartup = [] {
+    screen->fillScreen(navy);
+    label(400, 83, "Sporting Chance", 1, white, true);
+    label(400, 180, expander ? "V3.0    /    PCA9557 detected" : "PCA9557 not detected");
+    label(400, 240,
+          touchAddr ? String("Goodix ") + product + "    /    0x" + String(touchAddr, HEX)
+                    : String("Touch controller not detected"),
+          1, colors[0]);
+    label(400, 325, "Tap to test touch and open setup");
+    label(400, 394, "USB serial 115200    /    w for phone setup", 1, dim);
+  };
+  drawStartup();
   show();
   uint32_t start = millis();
   while (millis() - start < 3000) {
     int x, y;
     if (tap(x, y)) {
+      drawStartup();
       screen->fillCircle(x, y, 14, colors[0]);
       show();
       requested = true;
