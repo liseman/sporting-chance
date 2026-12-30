@@ -108,12 +108,25 @@ bool tap(int &x, int &y) {
   y = settings.flip ? 479 - p.y : p.y;
   return true;
 }
-void *scanFrame[2] = {};
+// Keep the timing preference separate to retain existing Options across upgrades.
+constexpr uint8_t panelMHz[] = {13, 16, 18, 20, 24};
+constexpr int defaultClock = 1;
+int savedClock = defaultClock, previewClock = defaultClock;
 volatile uint32_t scans = 0;
 bool IRAM_ATTR scanComplete(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *,
                             void *) {
   scans = scans + 1;
   return false;
+}
+void setPanelClock(int index) {
+  if (index < 0 || index >= int(sizeof panelMHz) || index == previewClock)
+    return;
+  if (esp_lcd_rgb_panel_set_pclk(lcd, panelMHz[index] * 1000000UL) == ESP_OK)
+    previewClock = index;
+}
+void savePanelClock() {
+  if (savedClock != previewClock)
+    pref.putUChar("clockIdx", previewClock);
 }
 void panelInit() {
   pinMode(2, OUTPUT);
@@ -128,7 +141,12 @@ void panelInit() {
   esp_lcd_rgb_panel_config_t p = {};
   p.clk_src = LCD_CLK_SRC_DEFAULT;
   auto &t = p.timings;
-  t.pclk_hz = 13000000;
+  savedClock = pref.getUChar("clockIdx", defaultClock);
+  if (savedClock >= int(sizeof panelMHz))
+    savedClock = defaultClock;
+  previewClock = savedClock;
+  t.pclk_hz = panelMHz[savedClock] * 1000000UL;
+  Serial.printf("LCD direct DMA, %d MHz\n", panelMHz[savedClock]);
   t.h_res = 800;
   t.v_res = 480;
   t.hsync_pulse_width = 48;
@@ -140,8 +158,8 @@ void panelInit() {
   t.flags.pclk_active_neg = 1;
   p.data_width = 16;
   p.bits_per_pixel = 16;
-  p.num_fbs = 2;
-  p.bounce_buffer_size_px = 8000;
+  p.num_fbs = 1;
+  p.bounce_buffer_size_px = 0;
   p.flags.fb_in_psram = 1;
   p.hsync_gpio_num = 39;
   p.vsync_gpio_num = 40;
@@ -152,9 +170,8 @@ void panelInit() {
   memcpy(p.data_gpio_nums, pins, sizeof pins);
   ESP_ERROR_CHECK(esp_lcd_new_rgb_panel(&p, &lcd));
   esp_lcd_rgb_panel_event_callbacks_t callbacks = {};
-  callbacks.on_frame_buf_complete = scanComplete;
+  callbacks.on_vsync = scanComplete;
   ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(lcd, &callbacks, nullptr));
-  ESP_ERROR_CHECK(esp_lcd_rgb_panel_get_frame_buffer(lcd, 2, &scanFrame[0], &scanFrame[1]));
   ESP_ERROR_CHECK(esp_lcd_panel_reset(lcd));
   ESP_ERROR_CHECK(esp_lcd_panel_init(lcd));
   digitalWrite(2, HIGH);

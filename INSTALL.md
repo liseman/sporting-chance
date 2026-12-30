@@ -6,6 +6,10 @@ Use the standard **Elecrow CrowPanel DIS08070H, 7-inch 800 × 480 ESP32-S3 V3.0*
 
 For a standard V3.0 panel already running Sporting Chance, unzip the latest project, connect the serial USB-C cable and run `bash install-mac.sh rom-update` from the extracted folder. Choose the same port as before and type **FLASH**. This uses the ROM loader, skipping stub startup, layout detection and backup. Only the app partition changes. Use this route only with the existing Sporting Chance layout. To undo, use this same installer with the previous release’s firmware folder including its matching checksum file.
 
+## Check the new display driver
+
+Start at 16 MHz. After updating, check that the bottom edge below the four forecast tiles stays solid. Select **••• → Display → Test display**. Look for two continuous borders and stationary color bars. Tap to return. If individual pixels still sparkle, preview 13 MHz. If only the whole picture pulses, test 100% brightness and try 18 MHz. Change one setting at a time. Save only a stable setting. Reset restores the last saved timing if a preview is unreadable.
+
 ## Update a frame already running Sporting Chance on Mac with a backup
 
 [Download the current ZIP](https://github.com/liseman/sporting-chance/archive/refs/heads/main.zip), unzip it, and connect the standard V3.0 panel by USB-C data cable. Close other serial monitors. Open Terminal, type `cd ` followed by a space, drag the unzipped folder into Terminal and press Return. With Python 3.10 or newer, run
