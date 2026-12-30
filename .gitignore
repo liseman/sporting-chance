@@ -1,0 +1,8 @@
+__pycache__/
+*.bin
+*.elf
+*.map
+.env*
+.DS_Store
+build/
+secrets.h
