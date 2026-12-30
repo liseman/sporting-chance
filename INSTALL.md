@@ -14,6 +14,16 @@ Choose the panel port, wait for the private backup, and type **FLASH** when prom
 
 Press RESET after verification. During the first three seconds, look for **PCA9557 detected** and **Goodix** at 0x5d or 0x14. Tap anywhere to test. A dot should appear under your finger and the network picker should open. Choose **Exit** to keep the existing connection.
 
+## If the stub flasher fails on an existing frame
+
+For an existing standard V3.0 installation of Sporting Chance with app0 at 0x10000, run the following from this folder.
+
+```bash
+SC_BAUD=115200 bash install-mac.sh rom-update
+```
+
+Choose the serial port that identified the ESP32-S3. This uses the built-in ROM loader, skips the backup and device layout check, and writes only the 3 MiB app partition. It leaves the bootloader, partition table and preferences alone. Do not use this for first installation or a different partition layout. Keep USB connected. If automatic boot fails, hold BOOT, tap RESET, release BOOT and retry. After completion tap RESET with BOOT released.
+
 ## First installation on Mac
 
 1. [Download the repository ZIP](https://github.com/liseman/sporting-chance/archive/refs/heads/main.zip) and double-click it in Finder. It includes the merged firmware, so no Arduino install or SD card is required.

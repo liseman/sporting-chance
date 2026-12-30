@@ -35,6 +35,21 @@ if [ "${1:-}" = console ]; then
   echo "Send w for temporary phone setup, s for on-screen setup. Exit with Ctrl-]."
   exec "$work/venv/bin/python" -m serial.tools.miniterm "$port" 115200
 fi
+if [ "${1:-}" = rom-update ]; then
+  # Only for the existing Sporting Chance 0x10000 app layout.
+  patch=$(mktemp "$work/app.XXXXXX")
+  trap 'rm -f "$patch"' EXIT
+  dd if="$image" of="$patch" bs=65536 skip=1 count=48
+  test "$(wc -c < "$patch")" -eq 3145728 || exit 1
+  echo "ROM-only update for an existing Sporting Chance installation."
+  echo "No backup or device layout check. Only app0 will be written."
+  printf 'Confirm DIS08070H V3.0 running Sporting Chance on %s. Type FLASH: ' "$port"
+  read -r answer
+  [ "$answer" = FLASH ] || exit 0
+  device --no-stub write-flash 0x10000 "$patch"
+  echo "ROM update completed. Press RESET with BOOT released if necessary."
+  exit 0
+fi
 echo "Check the USB connection. No flash writes before FLASH confirmation."
 device flash-id
 backup="$work/original-$(date +%Y%m%d-%H%M%S).bin"
@@ -62,7 +77,7 @@ PYTHON
   offset=0x10000
   echo "App-only update. Wi-Fi and settings stay in NVS."
 elif [ "$#" -ne 0 ]; then
-  echo "Expected update, console, or no arguments.";exit 1
+  echo "Expected update, rom-update, console, or no arguments.";exit 1
 else
   echo "Full install. The first 4 MiB including settings will be replaced."
 fi
