@@ -44,10 +44,7 @@ void render() {
   float k = current ? (fresh ? live : -1) : a.knots;
   Mode m = modeFor(k, alarm(offsetDay, a));
   wanted = m;
-  if (settings.photos)
-    photo(m);
-  else
-    background(m);
+  photo(m);
   auto accent = colors[m];
   if (detailsOpen) {
     screen->fillRoundRect(35, 18, 730, 300, 20, navy);
@@ -69,9 +66,10 @@ void render() {
                                          : "09:00 sea   /   Open-Meteo";
     label(400, 275, note, 1, accent);
   } else {
-    label(155, 43, current ? "NOW" : name(offsetDay), 1, accent);
-    label(155, 162, speedText(k), k >= 100 ? 2 : 4, white, true);
-    icon(m, 155, 284, 2);
+    int center = 155;
+    label(center, 43, current ? "NOW" : name(offsetDay), 1, accent);
+    label(center, 162, speedText(k), k >= 100 ? 2 : 4, white, true);
+    icon(m, center, 284, 2);
     if (m == STORM) {
       screen->fillRoundRect(285, 260, 283, 50, 15, navy);
       label(426, 285, !offsetDay && strike ? "LIGHTNING" : "STORM  " + String(a.storm) + ":00", 1,
@@ -95,9 +93,10 @@ void render() {
       screen->drawLine(787, 165, 775, 177, white);
     }
   }
-  screen->fillCircle(757, 41, 26, navy);
+  int menuX = 757;
+  screen->fillCircle(menuX, 41, 26, navy);
   for (int i = -1; i <= 1; i++)
-    screen->fillCircle(757 + i * 11, 41, 3, white);
+    screen->fillCircle(menuX + i * 11, 41, 3, white);
   int first = constrain(offsetDay + 1, 1, 3);
   for (int j = 0; j < 4; j++) {
     int d = first + j, x = 100 + j * 200;
@@ -121,16 +120,14 @@ void setup() {
   panelInit();
   screen = new GFXcanvas16(800, 480);
   screen->setTextWrap(false);
-  halfFrame = (uint16_t *)ps_malloc(400 * 168 * 2);
-  if (!screen->getBuffer() || !halfFrame)
+  if (!screen->getBuffer())
     abort();
   ledcAttach(2, 5000, 8);
   brightness(settings.brightness);
   bool setupRequested = pref.getBool("setup", false);
   if (setupRequested)
     pref.remove("setup");
-  if (ssid.isEmpty() || setupRequested)
-    portal();
+  bootSetup(setupRequested);
   feed = pref.getString("feed", DEFAULT_FEED);
   station = pref.getString("sensor", "");
   relay = pref.getString("relay", "");
@@ -138,7 +135,7 @@ void setup() {
     pref.getBytes("wind", &manual, sizeof manual);
   inbox = xQueueCreate(1, sizeof(Imports));
   forecasts = xQueueCreate(1, sizeof(Week));
-  clips = xQueueCreate(1, sizeof(Video));
+  images = xQueueCreate(1, sizeof(PhotoFile));
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
@@ -154,6 +151,17 @@ void loop() {
   if (WiFi.status() != WL_CONNECTED && tick - lastRetry > 30000) {
     WiFi.reconnect();
     lastRetry = tick;
+  }
+  if (Serial.available()) {
+    int command = Serial.read();
+    if (command == 'w' || command == 'W') {
+      pref.putBool("usePhone", true);
+      ESP.restart();
+    }
+    if (command == 's' || command == 'S') {
+      pref.putBool("setup", true);
+      ESP.restart();
+    }
   }
   if (phone) {
     phone->handleClient();
@@ -171,15 +179,12 @@ void loop() {
     dirty = true;
   int x, y;
   if (tap(x, y)) {
-    if (settings.flip) {
-      x = 799 - x;
-      y = 479 - y;
-    }
+
     interacted = tick;
     dirty = true;
     if (page >= 0)
       menuTap(x, y);
-    else if ((x >= 700 || x <= 99) && y < 90) {
+    else if ((x >= 700 || x <= 65) && y < 90) {
       pending = settings;
       page = 0;
       menu();
@@ -206,11 +211,11 @@ void loop() {
       liveView = settings.now;
       dirty = true;
     }
-    if (dirty || tick - lastFrame >= (settings.photos || detailsOpen ? 1000 : 100)) {
+    if (dirty || tick - lastFrame >= 1000) {
       lastFrame = tick;
       render();
       dirty = false;
     }
   }
-  delay(12);
+  delay(10);
 }

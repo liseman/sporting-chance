@@ -6,8 +6,8 @@ constexpr char DEFAULT_FEED[] =
 String feed, station, relay;
 WiFiUDP udp;
 Week week;
-QueueHandle_t forecasts, clips;
-struct Video {
+QueueHandle_t forecasts, images;
+struct PhotoFile {
   uint8_t *data;
   int size;
   int mode;
@@ -158,10 +158,10 @@ bool updateWeather() {
   return true;
 }
 #include "Sources.h"
-constexpr int MAX_CLIP = 950000;
+
 std::atomic<int> wanted{UNKNOWN};
 void network(void *) {
-  int64_t due = 0, nextList = 0, nextClip = 0;
+  int64_t due = 0, nextList = 0, nextPhoto = 0;
   int last = -1;
   ExternalRAM ram;
   JsonDocument list(&ram);
@@ -179,11 +179,11 @@ void network(void *) {
       int64_t nextMidnight = (localDay(now) + 1) * 86400 + OFFSET;
       due = std::min<int64_t>(nextMidnight, now + (updateWeather() ? 1200 : 90));
     }
-    if (!feed.length())
+    if (!feed.length() || settings.fixed)
       continue;
     if (now >= nextList) {
       uint8_t *buf = (uint8_t *)ps_malloc(32768);
-      int n = getData(feed + (settings.photos ? "photos.json" : "index.json"), buf, 32768);
+      int n = getData(feed + "photos.json", buf, 32768);
       JsonDocument fresh(&ram);
       bool ok = n && !deserializeJson(fresh, (const uint8_t *)buf, n) && fresh.is<JsonArray>() &&
                 fresh.size() == 4;
@@ -193,22 +193,21 @@ void network(void *) {
       nextList = now + (ok ? 21600 : 600);
     }
     int m = wanted.load();
-    if (m >= 4 || list.isNull() || (last == m && now < nextClip))
+    if (m >= 4 || list.isNull() || (last == m && now < nextPhoto))
       continue;
     last = m;
-    nextClip = now + settings.rotate;
+    nextPhoto = now + settings.rotate;
     auto a = list[m].as<JsonArray>();
     if (!a.size())
       continue;
     String file = a[turn[m]++ % a.size()] | "";
-    if (!file.endsWith(settings.photos ? ".jpg" : ".scv") || file.indexOf('/') >= 0 ||
-        file.indexOf("..") >= 0)
+    if (!file.endsWith(".jpg") || file.indexOf('/') >= 0 || file.indexOf("..") >= 0)
       continue;
-    int limit = settings.photos ? 240000 : MAX_CLIP;
+    int limit = 240000;
     auto p = (uint8_t *)ps_malloc(limit);
     int n = getData(feed + file, p, limit);
-    Video v{p, n, m};
-    if (!n || xQueueSend(clips, &v, 0) != pdTRUE)
+    PhotoFile v{p, n, m};
+    if (!n || xQueueSend(images, &v, 0) != pdTRUE)
       free(p);
   }
 }

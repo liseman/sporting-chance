@@ -1,9 +1,8 @@
 #pragma once
 #include "Photos.h"
-#include "Loops.h"
+
 GFXcanvas16 *screen;
 JPEGDEC jpeg;
-uint16_t *halfFrame;
 const uint16_t navy = 0x0863, white = 0xffff, dim = 0x9d15;
 const uint16_t colors[] = {0x36fa, 0xfe85, 0xfb07, 0xc4df, dim};
 const char *weekdays[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
@@ -73,70 +72,7 @@ void icon(Mode m, int x, int y, int z = 1) {
     screen->fillTriangle(x - 5 * z, y + 22 * z, x + 15 * z, y - 4 * z, x - 6 * z, y - 4 * z, c);
   }
 }
-int pixels(JPEGDRAW *block) {
-  if (block->x < 0 || block->y < 0 || block->x + block->iWidth > 400 ||
-      block->y + block->iHeight > 168)
-    return 0;
-  for (int i = 0; i < block->iHeight; i++)
-    memcpy(halfFrame + (block->y + i) * 400 + block->x, block->pPixels + i * block->iWidth,
-           2 * block->iWidth);
-  return 1;
-}
-Video active{};
-int cursor = 4;
-void background(Mode m) {
-  if (active.data && active.mode != m) {
-    free(active.data);
-    active = {};
-  }
-  Video v;
-  if (xQueueReceive(clips, &v, 0)) {
-    if (v.mode == m && v.size > 12 && !memcmp(v.data, "SCV1", 4)) {
-      free(active.data);
-      active = v;
-      cursor = 4;
-    } else
-      free(v.data);
-  }
-  static int prev = -1;
-  if (prev != m) {
-    prev = m;
-    cursor = 4;
-  }
-  screen->fillScreen(navy);
-  if (m == UNKNOWN)
-    return;
-  const uint8_t *p = active.data ? active.data : loops[m];
-  int end = active.data ? active.size : loopsSizes[m];
-  if (cursor + 4 >= end)
-    cursor = 4;
-  uint32_t n;
-  memcpy(&n, p + cursor, 4);
-  cursor += 4;
-  bool ok = false;
-  if (n > 32 && n <= 64000 && n <= end - cursor && jpeg.openFLASH(p + cursor, n, pixels)) {
-    if (jpeg.getWidth() == 400 && jpeg.getHeight() == 168)
-      ok = jpeg.decode(0, 0, 0);
-    jpeg.close();
-  }
-  if (!ok) {
-    free(active.data);
-    active = {};
-    cursor = 4;
-    return;
-  }
-  cursor += n;
-  for (int y = 0; y < 168; y++) {
-    auto row = screen->getBuffer() + 1600 * y;
-    for (int x = 0; x < 400; x++) {
-      uint32_t c = halfFrame[y * 400 + x];
-      int a = constrain((x - 95) * 24 / 115 + 8, 7, 32);
-      uint16_t out = ((((c & 0xf81f) * a) >> 5) & 0xf81f) | ((((c & 0x7e0) * a) >> 5) & 0x7e0);
-      row[2 * x] = row[2 * x + 1] = out;
-    }
-    memcpy(row + 800, row, 1600);
-  }
-}
+PhotoFile active{};
 int photoPixels(JPEGDRAW *b) {
   if (b->x < 0 || b->y < 0 || b->x + b->iWidth > 800 || b->y + b->iHeight > 336)
     return 0;
@@ -151,8 +87,8 @@ void photo(Mode m) {
     free(active.data);
     active = {};
   }
-  Video v;
-  if (xQueueReceive(clips, &v, 0)) {
+  PhotoFile v;
+  if (xQueueReceive(images, &v, 0)) {
     if (v.mode == m && v.size > 100 && v.data[0] == 255 && v.data[1] == 216) {
       free(active.data);
       active = v;

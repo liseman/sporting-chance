@@ -13,24 +13,111 @@ void regWrite(int addr, int reg, int val) {
   Wire.write(val);
   Wire.endTransmission();
 }
+struct PointXY {
+  uint16_t x, y;
+};
+QueueHandle_t touches;
+bool expander = false;
+char product[5] = {};
+bool gtRead(uint8_t addr, uint16_t reg, uint8_t *dst, int n) {
+  Wire.beginTransmission(addr);
+  Wire.write(uint8_t(reg >> 8));
+  Wire.write(uint8_t(reg));
+  if (Wire.endTransmission(true) != 0 || Wire.requestFrom(addr, (size_t)n) != n)
+    return false;
+  for (int i = 0; i < n; i++)
+    dst[i] = Wire.read();
+  return true;
+}
+bool findTouch() {
+  touchAddr = 0;
+  for (uint8_t a : {0x5d, 0x14}) {
+    uint8_t id[4] = {};
+    if (!probe(a) || !gtRead(a, 0x8140, id, 4) || id[0] != '9')
+      continue;
+    touchAddr = a;
+    memcpy(product, id, 4);
+    Serial.printf("Goodix %s at 0x%02x\n", product, a);
+    regWrite(a, 0x814e, 0);
+    return true;
+  }
+  Serial.println("No Goodix product ID on 0x5D or 0x14");
+  return false;
+}
+// On DIS08070H V3.0 P0 is TP_RST and P1 selects the Goodix address.
+void resetTouch(bool high = false) {
+  if (!expander)
+    return;
+  uint8_t levels = high ? 2 : 0;
+  regWrite(0x18, 1, levels);
+  regWrite(0x18, 3, 0);
+  delay(25);
+  regWrite(0x18, 1, levels | 1);
+  delay(110);
+  regWrite(0x18, 3, 2);
+  delay(100);
+}
+void touchWorker(void *) {
+  bool held = false;
+  uint32_t seen = 0;
+  int failed = 0;
+  bool alt = false;
+  for (;;) {
+    delay(10);
+    uint8_t b[9] = {};
+    if (!touchAddr || !gtRead(touchAddr, 0x814e, b, 9)) {
+      if (++failed >= 12) {
+        failed = 0;
+        held = false;
+        delay(300);
+        if (!findTouch()) {
+          resetTouch(alt);
+          alt = !alt;
+          findTouch();
+        }
+      }
+      continue;
+    }
+    failed = 0;
+    if (!(b[0] & 128)) {
+      if (millis() - seen > 250)
+        held = false;
+      continue;
+    }
+    regWrite(touchAddr, 0x814e, 0);
+    if (!(b[0] & 15)) {
+      held = false;
+      continue;
+    }
+    seen = millis();
+    if (held || (b[0] & 15) > 5)
+      continue;
+    int x = b[2] + 256 * b[3], y = b[4] + 256 * b[5];
+    if (x > 800 || y > 480)
+      continue;
+    held = true;
+    PointXY p{(uint16_t)min(x, 799), (uint16_t)min(y, 479)};
+    xQueueSend(touches, &p, 0);
+  }
+}
+bool tap(int &x, int &y) {
+  PointXY p;
+  if (!xQueueReceive(touches, &p, 0))
+    return false;
+  x = settings.flip ? 799 - p.x : p.x;
+  y = settings.flip ? 479 - p.y : p.y;
+  return true;
+}
 void panelInit() {
   pinMode(2, OUTPUT);
   digitalWrite(2, LOW);
+  Wire.begin(19, 20, 100000);
+  Wire.setTimeOut(35);
+  expander = probe(0x18);
+  Serial.printf("V3.0 PCA9557 at 0x18: %s\n", expander ? "yes" : "no");
+  resetTouch();
   pinMode(38, OUTPUT);
   digitalWrite(38, LOW);
-  Wire.begin(19, 20, 400000);
-  if (probe(0x18)) {
-    regWrite(0x18, 1, 0x08);
-    regWrite(0x18, 3, 0xf2);
-    delay(100);
-    regWrite(0x18, 1, 0x0c);
-    delay(100);
-    regWrite(0x18, 1, 0x0d);
-    delay(200);
-  }
-  pinMode(38, INPUT);
-  touchAddr = probe(0x5d) ? 0x5d : probe(0x14) ? 0x14 : 0;
-  Serial.printf("GT911 address %02x\n", touchAddr);
   esp_lcd_rgb_panel_config_t p = {};
   p.clk_src = LCD_CLK_SRC_DEFAULT;
   auto &t = p.timings;
@@ -60,29 +147,11 @@ void panelInit() {
   ESP_ERROR_CHECK(esp_lcd_panel_reset(lcd));
   ESP_ERROR_CHECK(esp_lcd_panel_init(lcd));
   digitalWrite(2, HIGH);
-}
-bool tap(int &x, int &y) {
-  static bool held = false;
-  if (!touchAddr)
-    return false;
-  Wire.beginTransmission(touchAddr);
-  Wire.write(0x81);
-  Wire.write(0x4e);
-  if (Wire.endTransmission(false) || Wire.requestFrom(touchAddr, (size_t)6) != 6)
-    return false;
-  uint8_t b[6];
-  Wire.readBytes(b, 6);
-  if (!(b[0] & 128))
-    return false;
-  regWrite(touchAddr, 0x814e, 0);
-  if (!(b[0] & 15)) {
-    held = false;
-    return false;
+  delay(200);
+  if (!findTouch()) {
+    resetTouch(true);
+    findTouch();
   }
-  if (held)
-    return false;
-  held = true;
-  x = b[2] + 256 * b[3];
-  y = b[4] + 256 * b[5];
-  return x < 800 && y < 480;
+  touches = xQueueCreate(8, sizeof(PointXY));
+  xTaskCreatePinnedToCore(touchWorker, "GT911", 4096, nullptr, 3, nullptr, 1);
 }

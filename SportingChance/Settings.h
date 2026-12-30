@@ -1,12 +1,12 @@
 #pragma once
-const char *titles[] = {"PLAYBACK", "FORECAST", "ALERTS", "DEVICE"};
+const char *titles[] = {"DISPLAY", "FORECAST", "ALERTS", "DEVICE"};
 struct Control {
   const char *name;
   int *value;
   int lo, hi, step;
   const char *off, *on;
 };
-Control controls[] = {{"Background", &settings.photos, 0, 1, 1, "Video", "Photo"},
+Control controls[] = {{"Photos", &settings.fixed, 0, 1, 1, "Rotate", "Fixed"},
                       {"Brightness %", &settings.brightness, 10, 100, 5},
                       {"Rotate / sec", &settings.rotate, 30, 900, 30},
                       {"Home / sec", &settings.timeout, 10, 120, 10},
@@ -60,15 +60,13 @@ void menu() {
 void portal() {
   WiFi.disconnect();
   WiFi.mode(WIFI_AP);
-  char code[12];
-  snprintf(code, sizeof(code), "%08u", unsigned(esp_random() % 100000000));
-  WiFi.softAP("Sporting Chance", code);
+  WiFi.softAP("Sporting Chance", nullptr, 1, false, 1);
   WebServer server(80);
   bool done = false;
   server.on("/", HTTP_GET, [&]() {
     server.send(
         200, "text/html",
-        R"HTML(<meta name=viewport content="width=device-width,initial-scale=1"><style>body{margin:8%;font:18px system-ui;background:#081324;color:white}input,button{width:100%;padding:12px;margin:8px 0 20px;border:0;border-radius:10px}button{background:turquoise}</style><h2>Sporting Chance</h2><form method=post action=/save>2.4 GHz network (blank keeps current)<input name=s maxlength=32>Password<input type=password name=p maxlength=63>Tempest ST- serial (blank listens to all)<input name=t maxlength=32>Media folder URL (blank keeps current, default resets, off disables)<input name=f maxlength=350>Private email relay URL (optional, off removes)<input type=password name=r maxlength=512><button>Save and restart</button></form>)HTML");
+        R"HTML(<meta name=viewport content="width=device-width,initial-scale=1"><style>body{margin:8%;font:18px system-ui;background:#081324;color:white}input,button{width:100%;padding:12px;margin:8px 0 20px;border:0;border-radius:10px}button{background:turquoise}</style><h2>Sporting Chance</h2><p>Open setup Wi-Fi. Use only in a private place. Nearby devices could read the details you enter.</p><form method=post action=/save>2.4 GHz network (blank keeps current)<input name=s maxlength=32>Home Wi-Fi password<input type=password name=p maxlength=63>Tempest ST- serial (blank listens to all)<input name=t maxlength=32>Media folder URL (blank keeps current, default resets, off disables)<input name=f maxlength=350>Private email relay URL (optional, off removes)<input type=password name=r maxlength=512><button>Save and restart</button></form>)HTML");
   });
   server.on("/save", HTTP_POST, [&]() {
     String s = server.arg("s"), f = server.arg("f");
@@ -86,7 +84,7 @@ void portal() {
     if (r == "off")
       pref.remove("relay");
     else if (r.length()) {
-      if (!r.startsWith("https://script.google.com/macros/s/") || r.indexOf("/exec?key=")<0) {
+      if (!r.startsWith("https://script.google.com/macros/s/") || r.indexOf("/exec?key=") < 0) {
         server.send(400, "text/plain", "Check relay URL");
         return;
       }
@@ -110,12 +108,12 @@ void portal() {
   screen->fillScreen(navy);
   label(400, 75, "Sporting Chance", 1, white, true);
   label(400, 160, "Join Wi-Fi    Sporting Chance");
-  label(400, 220, String("Password    ") + code, 1, colors[0]);
+  label(400, 220, "Open network    /    5 minutes", 1, colors[0]);
   label(400, 300, "Open    http://192.168.4.1");
   label(400, 410, "Tap to restart", 1, dim);
   show();
   uint32_t start = millis();
-  while (!done) {
+  while (!done && millis() - start < 300000UL) {
     int x, y;
     server.handleClient();
     if (tap(x, y) && millis() - start > 1000)
@@ -123,6 +121,17 @@ void portal() {
     delay(10);
   }
   delay(500);
+  server.stop();
+  WiFi.softAPdisconnect(true);
+  if (!done && ssid.isEmpty() && millis() - start >= 300000UL) {
+    screen->fillScreen(navy);
+    label(400, 190, "Setup closed", 1, white, true);
+    label(400, 280, "Tap for setup", 1, colors[0]);
+    show();
+    int x, y;
+    while (!tap(x, y))
+      delay(25);
+  }
   ESP.restart();
 }
 void menuTap(int x, int y) {

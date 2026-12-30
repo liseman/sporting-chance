@@ -17,4 +17,5 @@
 #include "Panel.h"
 #include "Visual.h"
 #include "Settings.h"
+#include "OnDevice.h"
 #include "Frame.h"

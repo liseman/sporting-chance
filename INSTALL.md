@@ -1,8 +1,20 @@
 # Put Sporting Chance on the wall
 
-Use the standard **Elecrow CrowPanel DIS08070H, 7-inch 800 × 480 ESP32-S3 V3.x**. Look for the version on the back of the PCB. The Advance, ESP32-P4 and smaller boards use other hardware. Do not flash this image onto them.
+Use the standard **Elecrow CrowPanel DIS08070H, 7-inch 800 × 480 ESP32-S3 V3.0**. Look for the version on the back of the PCB. The Advance, ESP32-P4 and smaller boards use other hardware. Do not flash this image onto them.
 
-## Mac • recommended
+## Update a frame already running Sporting Chance on Mac
+
+[Download the current ZIP](https://github.com/liseman/sporting-chance/archive/refs/heads/main.zip), unzip it, and connect the standard V3.0 panel by USB-C data cable. Close other serial monitors. Open Terminal, type `cd ` followed by a space, drag the unzipped folder into Terminal and press Return. With Python 3.10 or newer, run
+
+```bash
+bash install-mac.sh update
+```
+
+Choose the panel port, wait for the private backup, and type **FLASH** when prompted. The installer checks the old application and partition layout before writing just the application at 0x10000. Wi-Fi and preferences stay on the device. Photos start in Rotate mode. If the layout check fails, stop and check the panel model and previously installed firmware. A full install resets settings.
+
+Press RESET after verification. During the first three seconds, look for **PCA9557 detected** and **Goodix** at 0x5d or 0x14. Tap anywhere to test. A dot should appear under your finger and the network picker should open. Choose **Exit** to keep the existing connection.
+
+## First installation on Mac
 
 1. [Download the repository ZIP](https://github.com/liseman/sporting-chance/archive/refs/heads/main.zip) and double-click it in Finder. It includes the merged firmware, so no Arduino install or SD card is required.
 2. Plug the panel's USB-C serial port into the Mac using a **data cable**. Disconnect other development boards. Close Arduino Serial Monitor. Use a powered USB hub if the backlight pulses or the board resets.
@@ -32,14 +44,15 @@ If manually entering download mode, repeat the BOOT sequence between commands as
 
 ## First start
 
-- Join **Sporting Chance** on your phone using the eight digits shown on the display. Stay connected even if the phone reports no internet. Visit **http://192.168.4.1**.
-- Enter the 2.4 GHz network and password. Leave the other fields blank for standard operation. The frame listens to Tempest broadcasts on your home network. Enter an ST- device serial only to filter multiple stations.
-- Save, then return the phone to home Wi-Fi. Expect the forecast after clock sync and NOW after a fresh Tempest observation. Check the day strip and tap the middle for details. Use **••• → Playback → Background → Photo → Save** for rotating stills. Rotate controls seconds per image or video.
+- Select your 2.4 GHz network on the screen and type the password on the frame. **Other** handles hidden networks. **Sources** lets you set the optional Tempest serial, relay and photo feed. Leave these blank to start. On subsequent boots tap the startup screen to return here.
+- Optional **Use phone** opens **Sporting Chance** without a password for one client for up to five minutes. Visit **http://192.168.4.1** and save. Use this only in private because nearby devices could read credentials sent over open Wi-Fi and HTTP.
+- Expect the forecast after clock sync and NOW after a fresh Tempest observation. Use **••• → Display → Rotate / sec** for the time between photos. Save to apply.
 - [Connect Más Viento, The Ventana View and iKitesurf](relay/README.md). The optional relay URL is a secret. Keep it out of GitHub.
 - After testing, use a stable 5 V supply appropriate for the panel and route the cable without pulling on the USB port.
 
 ## Troubleshooting and recovery
 
+- **No touch** — run `bash install-mac.sh console`, select the port and tap RESET. Check for the PCA9557 and Goodix messages at 115200 baud. Send `w` to open phone setup without touching the screen, or `s` from the dashboard to return to on-device setup. Exit the console with Ctrl-]. If touch stays dead, record both startup lines and whether a dot appeared. A detected controller confirms communication only.
 - **No port** — check the cable and USB serial driver for your board. Compare the port list before and after connecting. A power-only cable may still light the screen.
 - **Connecting times out** — hold BOOT, tap RESET, keep BOOT down while esptool starts connecting, then release. If transfers fail, retry at 115200 baud.
 - **Black screen** — press RESET with BOOT released, check power and confirm the exact revision. Serial diagnostics use 115200 baud. For source builds select OPI PSRAM, Huge APP and USB CDC off.

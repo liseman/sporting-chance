@@ -7,3 +7,4 @@ __pycache__/
 build/
 secrets.h
 !firmware/SportingChance.bin
+*.scv
