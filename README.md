@@ -8,7 +8,7 @@ The frame gets its forecast directly from Open-Meteo and listens for a local Tem
 
 **[Installation and recovery guide](INSTALL.md)** · [Firmware](firmware/SportingChance.bin) · [Connecting weather sources](relay/README.md)
 
-Already running Sporting Chance on a Mac-connected frame? Unzip the latest project and run `bash install-mac.sh update` from its folder. This backs up flash and updates only the application on a matching installation. For a new panel use `bash install-mac.sh` to overwrite the first 4 MiB including preferences.
+Already running Sporting Chance on a Mac-connected frame? Unzip the latest project and run `bash install-mac.sh rom-update` from its folder. Selecting the port starts the app update immediately. This skips the backup and preserves preferences on an existing Sporting Chance layout. For a new panel use `bash install-mac.sh` to overwrite the first 4 MiB including preferences.
 
 Tap the startup screen to check touch and open Wi-Fi setup. Choose the network and enter its password on the frame. Keep the frame and Tempest hub on the same network. Optional **Use phone** opens an unprotected hotspot for up to five minutes. Use it only in private. Local preferences are unencrypted.
 
@@ -18,13 +18,14 @@ Open **••• → Device**. On a phone on the same LAN, visit the displayed a
 
 ## Build from source
 
-Open **SportingChance/SportingChance.ino** and keep all adjacent headers together. Use Arduino IDE with Espressif esp32 **3.2.1**, board **ESP32S3 Dev Module**, OPI PSRAM, 4 MB flash layout, Huge APP (3 MB, no OTA), USB CDC on boot disabled. GPIO 19/20 are touch I²C. The 4 MB layout also fits larger flash chips. Install the following Library Manager versions, or use Arduino CLI.
+Open **SportingChance/SportingChance.ino** and keep all adjacent headers together. Use Arduino IDE with Espressif esp32 **3.2.1**, board **ESP32S3 Dev Module**, OPI PSRAM, 4 MB flash layout, Huge APP (3 MB, no OTA), USB CDC on boot disabled. GPIO 19/20 are touch I²C. The 4 MB layout also fits larger flash chips. Run these commands from the project root. The Python helper downloads checksum-verified sources into build/demo-libraries, including Elecrow’s modified LovyanGFX 1.2.21, LVGL 9.1.0 with its matching lv_conf.h, PCA9557 and GT911. For Arduino IDE, put those folders and lv_conf.h side by side in your sketchbook libraries directory. Avoid duplicate installations.
 
 ```sh
 arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
 arduino-cli core install esp32:esp32@3.2.1 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
 arduino-cli lib install 'ArduinoJson@7.3.2' 'JPEGDEC@1.8.5' 'Adafruit GFX Library@2.0.1' 'Adafruit BusIO@1.17.4'
-arduino-cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,PartitionScheme=huge_app,FlashSize=4M,USBMode=hwcdc,CDCOnBoot=default --export-binaries SportingChance
+python3 tools/demo_libraries.py
+arduino-cli compile --libraries "$PWD/build/demo-libraries" --fqbn esp32:esp32:esp32s3:PSRAM=opi,PartitionScheme=huge_app,FlashSize=4M,USBMode=hwcdc,CDCOnBoot=default --export-binaries SportingChance
 ```
 
 ## Which wind am I seeing?
@@ -41,7 +42,7 @@ arduino-cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,PartitionScheme=huge_ap
 - **Biking** shows local sunrise, sunset, daylight duration and wind.
 - **Spearfishing** shows local sunrise and sunset, estimated high and low tide times, waves, water temperature and estimated visibility. Tide times are interpolated from hourly Open-Meteo sea levels, including neighboring dates to resolve midnight turns. Flat extrema use their midpoint. Coastal predictions are approximate and unsuitable for navigation. Missing marine data shows as unavailable.
 - **Storms** retain the warning and weather details. All clock times use La Ventana local time, UTC−7.
-- Tap the three dots for photo rotation, brightness, image interval, home timeout, activity thresholds, local start and end hours, lightning range and hold, forecast storm override, local sensor, touch inversion and default view. Save restarts. Cancel discards pending changes. Restore defaults resets the controls on Save and keeps network settings.
+- Tap the three dots for photo rotation, image interval, home timeout, activity thresholds, local start and end hours, lightning range and hold, forecast storm override, local sensor, touch inversion and default view. Save restarts. Cancel discards pending changes. Restore defaults resets the controls on Save and keeps network settings.
 - NOW uses the Tempest report average, converted from m/s to knots. A three-minute gap blanks that reading. Without an imported forecast, TODAY uses the strongest average of two consecutive hourly forecast values from 08:00 to 18:00 local time by default, including elapsed hours. A calm morning can still be a kite day. Thresholds use unrounded speeds. The integer readout rounds away from a boundary if necessary to match the icon. Detail shows one decimal.
 - Below 6 is spearfishing, 6 through 14 is biking and above 14 is kiteboarding. A forecast thunderstorm (WMO 95, 96 or 99) in the selected day overrides wind. Elapsed hours are excluded for storms today. Local strikes within 40 km override today for 30 minutes by default. The bolt shows a storm, never a recommendation to go out.
 - Forecasts expire after three hours. An unavailable reading shows dashes. The frame retries weather every 20 minutes or 90 seconds after failure. Forecast data needs internet and a synchronized clock. Local broadcast data is unauthenticated.
@@ -55,11 +56,11 @@ The frame checks [photos.json](media/photos.json) every six hours. To expand the
 
 ## Display refresh
 
-The RGB settings follow Elecrow's V3.0 [LVGL course sketch](https://raw.githubusercontent.com/Elecrow-RD/CrowPanel-7.0-HMI-ESP32-Display-800x480/5091413eb21200264c2b025078154f27944eac24/example/V3.0/Arduino/Course/LVGL_Arduino7.0/LVGL_Arduino7.0.ino) and [bundled LovyanGFX driver](https://raw.githubusercontent.com/Elecrow-RD/CrowPanel-7.0-HMI-ESP32-Display-800x480/5091413eb21200264c2b025078154f27944eac24/example/V3.0/Arduino/libraries/LovyanGFX/src/lgfx/v1/platforms/esp32s3/Bus_RGB.cpp). The sketch configures ESP-IDF directly and uses Adafruit GFX to draw into the inactive panel buffer. Submitting the completed buffer before waiting for vertical sync avoids copying a full image into the buffer being scanned.
+The RGB settings follow Elecrow's V3.0 [LVGL course sketch](https://raw.githubusercontent.com/Elecrow-RD/CrowPanel-7.0-HMI-ESP32-Display-800x480/5091413eb21200264c2b025078154f27944eac24/example/V3.0/Arduino/Course/LVGL_Arduino7.0/LVGL_Arduino7.0.ino) and [bundled LovyanGFX driver](https://raw.githubusercontent.com/Elecrow-RD/CrowPanel-7.0-HMI-ESP32-Display-800x480/5091413eb21200264c2b025078154f27944eac24/example/V3.0/Arduino/libraries/LovyanGFX/src/lgfx/v1/platforms/esp32s3/Bus_RGB.cpp). The firmware uses Elecrow’s LovyanGFX RGB bus and panel, expander reset sequence, GT911 touch driver and LVGL full-screen RGB565 rendering. The bus owns both 800 × 480 framebuffers. LVGL draws Sporting Chance as a custom widget and presents each frame through the vendor’s VSYNC routine. The registered buffer capacity is the actual two bytes per RGB565 pixel. The forecast and settings replace the demo’s sensor widgets.
 
-First boot uses a requested 24 MHz pixel clock from PLL160M, two PSRAM framebuffers, ten-row bounce buffers, a 64-byte DMA burst and a continuously high backlight pin. At lower brightness the backlight uses PWM. The first upgrade resets brightness to 100% and starts a separate clock preference. Wi-Fi and the other settings remain intact. Run `python3 tests/display.py` to compare the low-level configuration with the pinned Elecrow sources.
+The demo requests 24 MHz. GPIO 2 stays high for full backlight. The old clock and brightness controls are disabled, including saved overrides. Run `python3 tests/display.py` to compare the panel with Elecrow’s sources. Run `LVGL_DIR="$PWD/build/demo-libraries/lvgl" bash tests/touch.sh` to exercise LVGL with simulated hardware.
 
-**••• → Display → Test display** shows a stationary pattern with a white outside border and an inset aqua border. The bars should stay still. The top label and bottom prompt should both be fully visible. Tap anywhere to return. Try **−** or **+** beside the MHz setting to preview 13, 16, 18, 20 or 24 MHz. Cancel restores the saved clock. Save commits it and reboots. If a preview is unreadable, reset without saving. Check the dashboard and a photo change as well as the static test before saving. If a higher setting causes speckles or shifts, step back down.
+**••• → Display → Test display** shows a fixed pattern. Check both borders, tap to return, then check a stationary photo and a photo change.
 
 ## Display artwork
 

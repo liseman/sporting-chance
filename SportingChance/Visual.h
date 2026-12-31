@@ -1,13 +1,32 @@
 #pragma once
 #include "Photos.h"
 
-// GFX supplies drawing primitives only. The panel owns both RGB565 buffers.
+// This LVGL custom widget draws into the layer that LVGL chose for this frame.
+// GFX supplies the application's text and shape primitives without an extra canvas.
 class PanelCanvas : public GFXcanvas16 {
 public:
-  PanelCanvas() : GFXcanvas16(800, 480, false) { select(1); }
-  void select(int index) { buffer = static_cast<uint16_t *>(rgbFrames[index]); }
+  PanelCanvas() : GFXcanvas16(800, 480, false) { setTextWrap(false); }
+  void bind(uint8_t *pixels) { buffer = reinterpret_cast<uint16_t *>(pixels); }
 };
-PanelCanvas *screen;
+PanelCanvas artwork;
+PanelCanvas *screen = &artwork;
+using Painter = std::function<void()>;
+const Painter *activePainter = nullptr;
+void drawDashboard(lv_event_t *event) {
+  if (!activePainter)
+    return;
+  auto layer = lv_event_get_layer(event);
+  screen->bind(layer->draw_buf->data);
+  (*activePainter)();
+  screen->bind(nullptr);
+}
+void paint(const Painter &fn) {
+  // lv_refr_now runs synchronously. No reference to the caller survives the draw.
+  activePainter = &fn;
+  lv_obj_invalidate(dashboard);
+  lv_refr_now(display);
+  activePainter = nullptr;
+}
 JPEGDEC jpeg;
 const uint16_t navy = 0x0863, white = 0xffff, dim = 0x9d15;
 const char *weekdays[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
@@ -22,21 +41,6 @@ void label(int x, int y, String s, int size = 1, uint16_t color = white, bool bi
   screen->print(s);
 }
 #include "Ink.h"
-// Same handoff as Elecrow's presentFrameBuffer: submit, then wait for VSYNC.
-void show() {
-  const int drawn = screen->getBuffer() == rgbFrames[1] ? 1 : 0;
-  const uint32_t before = scans;
-  ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(lcd, 0, 0, 800, 480, rgbFrames[drawn]));
-  const int64_t deadline = esp_timer_get_time() + 50000;
-  while (scans == before) {
-    if (esp_timer_get_time() >= deadline) {
-      Serial.println("RGB VSYNC timeout");
-      break;
-    }
-    taskYIELD();
-  }
-  screen->select(1 - drawn);
-}
 PhotoFile active{};
 int photoPixels(JPEGDRAW *b) {
   if (b->x < 0 || b->y < 0 || b->x + b->iWidth > 800 || b->y + b->iHeight > 336)

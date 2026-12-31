@@ -10,8 +10,14 @@
 #include <Fonts/FreeSansBold12pt7b.h>
 #include <esp_http_client.h>
 #include <esp_crt_bundle.h>
-#include <esp_lcd_panel_rgb.h>
-#include <esp_lcd_panel_ops.h>
+#include <lvgl.h>
+#include <LovyanGFX.hpp>
+#include <lgfx/v1/platforms/esp32s3/Panel_RGB.hpp>
+#include <lgfx/v1/platforms/esp32s3/Bus_RGB.hpp>
+#include <PCA9557.h>
+#include <TAMC_GT911.h>
+#include <SPI.h>
+#include <functional>
 #include "Config.h"
 #include "WeatherFeed.h"
 #include "Panel.h"

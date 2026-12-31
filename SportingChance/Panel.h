@@ -1,197 +1,136 @@
 #pragma once
-esp_lcd_panel_handle_t lcd;
-uint8_t touchAddr = 0;
-bool probe(int a) {
-  Wire.beginTransmission(a);
-  return Wire.endTransmission() == 0;
-}
-void regWrite(int addr, int reg, int val) {
-  Wire.beginTransmission(addr);
-  if (reg > 255)
-    Wire.write(reg >> 8);
-  Wire.write(reg & 255);
-  Wire.write(val);
-  Wire.endTransmission();
-}
+// Elecrow DIS08070H V3.0, Arduino course LVGL_Arduino7.0, revision 5091413.
+// The vendor Bus_RGB implementation is required for VSYNC presentation.
+class FrameLCD final : public lgfx::LGFX_Device {
+public:
+  lgfx::Bus_RGB rgb;
+  lgfx::Panel_RGB panel;
+  FrameLCD() {
+    auto bus = rgb.config();
+    bus.panel = &panel;
+    const int8_t pins[16] = {15, 7, 6, 5, 4, 9, 46, 3, 8, 16, 1, 14, 21, 47, 48, 45};
+    memcpy(bus.pin_data, pins, sizeof pins);
+    bus.pin_henable = 41;
+    bus.pin_vsync = 40;
+    bus.pin_hsync = 39;
+    bus.pin_pclk = 0;
+    bus.freq_write = 24000000;
+    bus.hsync_polarity = 0;
+    bus.hsync_front_porch = 40;
+    bus.hsync_pulse_width = 48;
+    bus.hsync_back_porch = 40;
+    bus.vsync_polarity = 0;
+    bus.vsync_front_porch = 1;
+    bus.vsync_pulse_width = 31;
+    bus.vsync_back_porch = 13;
+    bus.pclk_active_neg = 1;
+    bus.de_idle_high = 0;
+    bus.pclk_idle_high = 0;
+    rgb.config(bus);
+    auto cfg = panel.config();
+    cfg.memory_width = 800;
+    cfg.memory_height = 480;
+    cfg.panel_width = 800;
+    cfg.panel_height = 480;
+    panel.config(cfg);
+    panel.setBus(&rgb);
+    setPanel(&panel);
+  }
+};
+FrameLCD lcd;
+PCA9557 expander;
+TAMC_GT911 digitizer(19, 20, -1, -1, 800, 480);
+lv_display_t *display;
+lv_obj_t *dashboard;
 struct PointXY {
-  uint16_t x, y;
+  int x, y;
 };
 QueueHandle_t touches;
-bool expander = false;
-char product[5] = {};
-bool gtRead(uint8_t addr, uint16_t reg, uint8_t *dst, int n) {
-  Wire.beginTransmission(addr);
-  Wire.write(uint8_t(reg >> 8));
-  Wire.write(uint8_t(reg));
-  if (Wire.endTransmission(true) != 0 || Wire.requestFrom(addr, (size_t)n) != n)
-    return false;
-  for (int i = 0; i < n; i++)
-    dst[i] = Wire.read();
-  return true;
+bool touchPresent = false;
+void flushPanel(lv_display_t *d, const lv_area_t *, uint8_t *pixels) {
+  if (!lcd.rgb.presentFrameBuffer(pixels))
+    Serial.println("LovyanGFX VSYNC frame switch timeout");
+  lv_display_flush_ready(d);
 }
-bool findTouch() {
-  touchAddr = 0;
-  for (uint8_t a : {0x5d, 0x14}) {
-    uint8_t id[4] = {};
-    if (!probe(a) || !gtRead(a, 0x8140, id, 4) || id[0] != '9')
-      continue;
-    touchAddr = a;
-    memcpy(product, id, 4);
-    Serial.printf("Goodix %s at 0x%02x\n", product, a);
-    regWrite(a, 0x814e, 0);
-    return true;
-  }
-  Serial.println("No Goodix product ID on 0x5D or 0x14");
-  return false;
+void readPointer(lv_indev_t *, lv_indev_data_t *data) {
+  if (touchPresent)
+    digitizer.read();
+  if (touchPresent && digitizer.isTouched) {
+    int x = map(digitizer.points[0].x, 800, 0, 0, lcd.width() - 1);
+    int y = map(digitizer.points[0].y, 480, 0, 0, lcd.height() - 1);
+    data->point.x = settings.flip ? 799 - x : x;
+    data->point.y = settings.flip ? 479 - y : y;
+    data->state = LV_INDEV_STATE_PR;
+  } else
+    data->state = LV_INDEV_STATE_REL;
+  delay(15);
 }
-// On DIS08070H V3.0 P0 is TP_RST and P1 selects the Goodix address.
-void resetTouch(bool high = false) {
-  if (!expander)
-    return;
-  uint8_t levels = high ? 2 : 0;
-  regWrite(0x18, 1, levels);
-  regWrite(0x18, 3, 0);
-  delay(25);
-  regWrite(0x18, 1, levels | 1);
-  delay(110);
-  regWrite(0x18, 3, 2);
-  delay(100);
-}
-void touchWorker(void *) {
-  bool held = false;
-  uint32_t seen = 0;
-  int failed = 0;
-  bool alt = false;
-  for (;;) {
-    delay(10);
-    uint8_t b[9] = {};
-    if (!touchAddr || !gtRead(touchAddr, 0x814e, b, 9)) {
-      if (++failed >= 12) {
-        failed = 0;
-        held = false;
-        delay(300);
-        if (!findTouch()) {
-          resetTouch(alt);
-          alt = !alt;
-          findTouch();
-        }
-      }
-      continue;
-    }
-    failed = 0;
-    if (!(b[0] & 128)) {
-      if (millis() - seen > 250)
-        held = false;
-      continue;
-    }
-    regWrite(touchAddr, 0x814e, 0);
-    if (!(b[0] & 15)) {
-      held = false;
-      continue;
-    }
-    seen = millis();
-    if (held || (b[0] & 15) > 5)
-      continue;
-    int x = b[2] + 256 * b[3], y = b[4] + 256 * b[5];
-    if (x > 800 || y > 480)
-      continue;
-    held = true;
-    PointXY p{(uint16_t)min(x, 799), (uint16_t)min(y, 479)};
+void pressed(lv_event_t *event) {
+  lv_point_t pt;
+  lv_indev_get_point(lv_event_get_indev(event), &pt);
+  PointXY p{pt.x, pt.y};
+  if (p.x >= 0 && p.x < 800 && p.y >= 0 && p.y < 480)
     xQueueSend(touches, &p, 0);
-  }
 }
 bool tap(int &x, int &y) {
-  PointXY p;
-  if (!xQueueReceive(touches, &p, 0))
+  lv_timer_handler();
+  PointXY pt;
+  if (!xQueueReceive(touches, &pt, 0))
     return false;
-  x = settings.flip ? 799 - p.x : p.x;
-  y = settings.flip ? 479 - p.y : p.y;
+  x = pt.x;
+  y = pt.y;
   return true;
 }
-// Keep the timing preference separate to retain existing Options across upgrades.
-constexpr uint8_t panelMHz[] = {13, 16, 18, 20, 24};
-// Elecrow V3.0 course example and bundled LovyanGFX Bus_RGB.cpp, revision 5091413.
-constexpr int defaultClock = 4;
-void *rgbFrames[2] = {};
-static_assert(panelMHz[defaultClock] == 24, "Default LCD pixel clock must be 24 MHz");
-// Ignore saved experimental timings on first use, retain them for rollback.
-constexpr char clockKey[] = "ecClockIdx";
-int savedClock = defaultClock, previewClock = defaultClock;
-volatile uint32_t scans = 0;
-bool IRAM_ATTR scanComplete(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *,
-                            void *) {
-  scans = scans + 1;
-  return false;
-}
-void setPanelClock(int index) {
-  if (index < 0 || index >= int(sizeof panelMHz) || index == previewClock)
-    return;
-  if (esp_lcd_rgb_panel_set_pclk(lcd, panelMHz[index] * 1000000UL) == ESP_OK)
-    previewClock = index;
-}
-void savePanelClock() {
-  if (savedClock != previewClock)
-    pref.putUChar(clockKey, previewClock);
-}
 void panelInit() {
-  pinMode(2, OUTPUT);
-  digitalWrite(2, LOW);
-  Wire.begin(19, 20, 100000);
-  Wire.setTimeOut(35);
-  expander = probe(0x18);
-  Serial.printf("V3.0 PCA9557 at 0x18: %s\n", expander ? "yes" : "no");
-  resetTouch();
+  Wire.begin(19, 20);
+  expander.reset();
+  expander.setMode(IO_OUTPUT);
+  expander.setState(IO0, IO_LOW);
+  expander.setState(IO1, IO_LOW);
+  delay(20);
+  expander.setState(IO0, IO_HIGH);
+  delay(100);
+  expander.setMode(IO1, IO_INPUT);
   pinMode(38, OUTPUT);
   digitalWrite(38, LOW);
-  esp_lcd_rgb_panel_config_t p = {};
-  p.clk_src = LCD_CLK_SRC_PLL160M;
-  auto &t = p.timings;
-  savedClock = pref.getUChar(clockKey, defaultClock);
-  if (savedClock >= int(sizeof panelMHz))
-    savedClock = defaultClock;
-  previewClock = savedClock;
-  t.pclk_hz = panelMHz[savedClock] * 1000000UL;
-  Serial.printf("Elecrow V3 RGB, %d MHz\n", panelMHz[savedClock]);
-  t.h_res = 800;
-  t.v_res = 480;
-  t.hsync_pulse_width = 48;
-  t.hsync_back_porch = 40;
-  t.hsync_front_porch = 40;
-  t.vsync_pulse_width = 31;
-  t.vsync_back_porch = 13;
-  t.vsync_front_porch = 1;
-  t.flags.hsync_idle_low = 0;
-  t.flags.vsync_idle_low = 0;
-  t.flags.de_idle_high = 0;
-  t.flags.pclk_active_neg = 1;
-  t.flags.pclk_idle_high = 0;
-  p.data_width = 16;
-  p.bits_per_pixel = 16;
-  p.num_fbs = 2;
-  p.bounce_buffer_size_px = 800 * 10;
-  p.dma_burst_size = 64;
-  p.flags.fb_in_psram = 1;
-  p.hsync_gpio_num = 39;
-  p.vsync_gpio_num = 40;
-  p.de_gpio_num = 41;
-  p.pclk_gpio_num = 0;
-  p.disp_gpio_num = -1;
-  const int pins[] = {15, 7, 6, 5, 4, 9, 46, 3, 8, 16, 1, 14, 21, 47, 48, 45};
-  memcpy(p.data_gpio_nums, pins, sizeof pins);
-  ESP_ERROR_CHECK(esp_lcd_new_rgb_panel(&p, &lcd));
-  esp_lcd_rgb_panel_event_callbacks_t callbacks = {};
-  callbacks.on_vsync = scanComplete;
-  ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(lcd, &callbacks, nullptr));
-  ESP_ERROR_CHECK(esp_lcd_panel_reset(lcd));
-  ESP_ERROR_CHECK(esp_lcd_panel_init(lcd));
-  ESP_ERROR_CHECK(esp_lcd_rgb_panel_get_frame_buffer(lcd, 2, &rgbFrames[0], &rgbFrames[1]));
-  for (void *frame : rgbFrames)
-    memset(frame, 0, 800 * 480 * sizeof(uint16_t));
-  delay(200);
-  if (!findTouch()) {
-    resetTouch(true);
-    findTouch();
+  if (!lcd.begin()) {
+    Serial.println("LCD init failed");
+    abort();
   }
+  delay(200);
+  lv_init();
+  lv_tick_set_cb(millis);
+  delay(100);
+  Wire.begin(19, 20);
+  Wire.beginTransmission(GT911_ADDR1);
+  touchPresent = Wire.endTransmission() == 0;
+  if (touchPresent) {
+    digitizer.begin();
+    digitizer.setRotation(ROTATION_NORMAL);
+  } else
+    Serial.println("GT911 not responding at 0x5D");
+  auto first = lcd.rgb.getFrameBuffer(0);
+  auto second = lcd.rgb.getFrameBuffer(1);
+  if (!first || !second || first == second)
+    abort();
+  display = lv_display_create(800, 480);
+  lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565);
+  lv_display_set_flush_cb(display, flushPanel);
+  lv_display_set_buffers(display, first, second, 800 * 480 * sizeof(uint16_t),
+                         LV_DISPLAY_RENDER_MODE_FULL);
   touches = xQueueCreate(8, sizeof(PointXY));
-  xTaskCreatePinnedToCore(touchWorker, "GT911", 4096, nullptr, 3, nullptr, 1);
+  if (!touches)
+    abort();
+  lv_indev_t *pointer = lv_indev_create();
+  lv_indev_set_type(pointer, LV_INDEV_TYPE_POINTER);
+  lv_indev_set_read_cb(pointer, readPointer);
+  pinMode(2, OUTPUT);
+  digitalWrite(2, HIGH);
+  dashboard = lv_display_get_screen_active(display);
+  lv_obj_remove_style_all(dashboard);
+  lv_obj_remove_style_all(lv_display_get_layer_bottom(display));
+  lv_obj_remove_flag(dashboard, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(dashboard, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(dashboard, pressed, LV_EVENT_PRESSED, nullptr);
+  Serial.println("Elecrow V3 / LovyanGFX / LVGL full RGB565");
 }

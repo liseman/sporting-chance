@@ -35,20 +35,19 @@ def numbers(source, key):
 
 
 cfg = values(example, "busConfig.")
-cfg.update({"panel->width()": "800", "panel->height()": "480"})
-expected = values(bus, "panel_config.")
-actual = values(panel, "p.")
-actual.update({"timings." + k: v for k, v in values(panel, "t.").items()})
-idx = int(re.search(r"defaultClock = (\d+)", panel)[1])
-actual["timings.pclk_hz"] = str(numbers(panel, "panelMHz")[idx] * 1000000)
-for key, val in expected.items():
-    if val.startswith("_cfg."):
-        field, space, suffix = val[5:].partition(" ")
-        val = cfg[field] + space + suffix
-    assert actual[key] == val, (key, actual[key], val)
-assert len(expected) >= 24
-assert numbers(panel, "pins\\[") == numbers(example, "dataPins")
-assert "callbacks.on_vsync" in panel
+actual = values(panel, "bus.")
+del cfg["panel"], actual["panel"]
+assert len(cfg) == 16 and cfg == actual, (cfg, actual)
+assert values(panel, "cfg.") == values(example, "panelConfig.")
+assert numbers(panel, r"pins\[") == numbers(example, "dataPins")
+for token in ("lv_tick_set_cb(millis)", "getFrameBuffer(0)", "getFrameBuffer(1)",
+              "LV_COLOR_FORMAT_RGB565", "LV_DISPLAY_RENDER_MODE_FULL", "presentFrameBuffer(",
+              "lv_display_flush_ready(", "lv_indev_set_read_cb(", "delay(15)"):
+    assert token in example and token in panel, token
+assert "digitalWrite(2, HIGH)" in panel
+assert "LV_EVENT_DRAW_MAIN" in Path("SportingChance/Frame.h").read_text()
 assert "GFXcanvas16(800, 480, false)" in visual
-assert visual.index("esp_lcd_panel_draw_bitmap") < visual.index("while (scans == before)") < visual.index("screen->select")
-print("Elecrow V3 RGB configuration matches", len(expected), "fields and all 16 data pins")
+assert "presentFrameBuffer" in bus
+for token in ("esp_lcd_panel_draw_bitmap", "ledcWrite", "set_pclk"):
+    assert all(token not in p.read_text() for p in Path("SportingChance").glob("*.h"))
+print("Elecrow panel, timing, pin map, LVGL and presentation checks passed")

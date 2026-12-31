@@ -15,7 +15,7 @@ String speedText(float k) {
   return String((int)roundf(k));
 }
 String measure(float n, const char *suffix) { return n < 0 ? String("--") : String(n, 1) + suffix; }
-void render() {
+void drawForecast() {
   int64_t now = time(nullptr);
   long day = localDay(now);
   int hour = (now - OFFSET) % 86400 / 3600;
@@ -146,10 +146,10 @@ void render() {
     windNumber(x - 37, 431, speedText(f.knots), type42, 4, 95);
     icon(fm, x + 40, 432);
   }
-  show();
 }
 void setup() {
   Serial.begin(115200);
+  delay(500);
   loadOptions();
   if (!psramFound()) {
     Serial.println("Enable OPI PSRAM");
@@ -157,15 +157,11 @@ void setup() {
       delay(1000);
   }
   panelInit();
-  screen = new PanelCanvas();
-  screen->setTextWrap(false);
-  if (!screen->getBuffer())
-    abort();
-
+  lv_obj_add_event_cb(dashboard, drawDashboard, LV_EVENT_DRAW_MAIN, nullptr);
+  lv_timer_handler();
   bool setupRequested = pref.getBool("setup", false);
   if (setupRequested)
     pref.remove("setup");
-  brightness(settings.brightness);
   bootSetup(setupRequested);
   feed = pref.getString("feed", DEFAULT_FEED);
   station = pref.getString("sensor", "");
@@ -269,7 +265,7 @@ void loop() {
       lastFresh = fresh;
       connected = online;
       lastFrame = tick;
-      render();
+      paint(drawForecast);
       dirty = false;
     }
   }

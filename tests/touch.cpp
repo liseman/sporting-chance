@@ -1,94 +1,98 @@
-// Run with bash tests/touch.sh from the project root.
-// Simulates the expander and a press, held sample, release and second press.
+// Uses the pinned LVGL sources. Simulate only the physical LCD and touch bus.
+#include "lvgl.h"
 #include <algorithm>
-#include <array>
 #include <cassert>
-#include <cstdint>
-#include <cstring>
-#include <iostream>
+#include <cstdio>
+#include <functional>
 #include <queue>
-#include <vector>
-using namespace std;
-using esp_lcd_panel_handle_t = int;
-using QueueHandle_t = int;
+struct GFXcanvas16 {
+  uint16_t *buffer = nullptr;
+  GFXcanvas16(int, int, bool alloc) { assert(!alloc); }
+  void setTextWrap(bool) {}
+};
 struct {
-  bool flip;
+  bool flip = false;
 } settings;
 struct {
-  void printf(const char *, ...) {}
-  void println(const char *) {}
+  void println(const char *) { assert(false); }
 } Serial;
-int addr = 0x5d, cycles = 0;
-uint32_t millis() { return cycles * 10; }
-void delay(int n) {
-  if (n == 10 && ++cycles > 6)
-    throw 0;
-}
+uint16_t frames[2][800 * 480];
+uint8_t *last = nullptr;
+int flushes = 0;
 struct {
-  vector<int> bytes;
-  int a, reg, idx;
-  vector<vector<int>> writes;
-  void beginTransmission(int x) {
-    a = x;
-    bytes.clear();
-  }
-  void write(int x) { bytes.push_back(x); }
-  int endTransmission(bool stop = true) {
-    if (a == 0x18) {
-      writes.push_back(bytes);
-      return 0;
+  struct {
+    bool presentFrameBuffer(uint8_t *p) {
+      assert(p != last);
+      assert(p == (uint8_t *)frames[0] || p == (uint8_t *)frames[1]);
+      last = p;
+      ++flushes;
+      return true;
     }
-    if (bytes.size() >= 2)
-      reg = bytes[0] * 256 + bytes[1];
-    return addr != a;
-  }
-  int requestFrom(int x, int n) {
-    idx = 0;
-    return n;
-  }
-  int read() {
-    if (reg == 0x8140)
-      return "911"[idx++];
-    assert(reg == 0x814e);
-    int b[] = {cycles == 3 ? 128 : 129, 0, 20, 3, 200, 1, 0, 0, 0};
-    return b[idx++];
-  }
-} Wire;
-queue<array<uint16_t, 2>> q;
-void xQueueSend(int, void *data, int) {
-  array<uint16_t, 2> a;
-  memcpy(a.data(), data, 4);
-  q.push(a);
+  } rgb;
+  int width() { return 800; }
+  int height() { return 480; }
+} lcd;
+struct {
+  bool isTouched = false;
+  struct {
+    int x, y;
+  } points[1] = {{600, 360}};
+  void read() {}
+} digitizer;
+void delay(int ms) { lv_tick_inc(ms); }
+int map(int x, int a, int b, int c, int d) {
+  return (x - a) * (d - c) / (b - a) + c;
 }
-bool xQueueReceive(int, void *data, int) {
-  if (q.empty())
+struct PointXY;
+using QueueHandle_t = int;
+void xQueueSend(int, PointXY *, int);
+bool xQueueReceive(int, PointXY *, int);
+#include "widget.h"
+std::queue<PointXY> events;
+void xQueueSend(int, PointXY *p, int) { events.push(*p); }
+bool xQueueReceive(int, PointXY *p, int) {
+  if (events.empty())
     return false;
-  memcpy(data, q.front().data(), 4);
-  q.pop();
+  *p = events.front();
+  events.pop();
   return true;
 }
-#include "touch_under_test.h"
 int main() {
-  expander = true;
-  resetTouch();
-  vector<vector<int>> expected = {{1, 0}, {3, 0}, {1, 1}, {3, 2}};
-  assert(Wire.writes == expected);
-  for (int a : {0x5d, 0x14}) {
-    addr = a;
-    cycles = 0;
-    assert(findTouch() && touchAddr == addr);
-    try {
-      touchWorker(nullptr);
-    } catch (int) {
-    }
-    int x, y;
-    settings.flip = false;
-    assert(tap(x, y) && x == 788 && y == 456);
-    settings.flip = true;
-    assert(tap(x, y) && x == 11 && y == 23);
+  lv_init();
+  auto first = frames[0], second = frames[1];
+  touchPresent = true;
+#include "registration.h"
+  lv_obj_add_event_cb(dashboard, drawDashboard, LV_EVENT_DRAW_MAIN, nullptr);
+  lv_timer_handler();
+  for (int i = 1; i <= 24; i++) {
+    int before = flushes;
+    paint([&] {
+      assert(screen->buffer != (uint16_t *)last);
+      std::fill_n(screen->buffer, 800 * 480, (uint16_t)i);
+    });
+    assert(flushes == before + 1);
+    for (int j = 0; j < 800 * 480; j++)
+      assert(((uint16_t *)last)[j] == i);
+    lv_tick_inc(45);
+    lv_timer_handler();
+    assert(flushes == before + 1);
+  }
+  int stable = flushes;
+  int x, y;
+  digitizer.isTouched = true;
+  lv_tick_inc(50);
+  assert(tap(x, y) && x == 199 && y == 119);
+  for (int i = 0; i < 6; i++) {
+    lv_tick_inc(50);
     assert(!tap(x, y));
   }
-  addr = 0;
-  assert(!findTouch());
-  cout << "Touch simulation passed" << endl;
+  digitizer.isTouched = false;
+  lv_tick_inc(50);
+  assert(!tap(x, y));
+  settings.flip = true;
+  digitizer.isTouched = true;
+  lv_tick_inc(50);
+  assert(tap(x, y) && x == 600 && y == 360);
+  assert(flushes == stable);
+  puts("LVGL frame alternation, stationary frames and touch events passed");
 }

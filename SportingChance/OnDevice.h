@@ -15,9 +15,10 @@ void setupTap(int &x, int &y) {
   }
 }
 void notice(String text) {
-  screen->fillScreen(navy);
-  label(400, 225, text, 1, colors[0]);
-  show();
+  paint([&] {
+    screen->fillScreen(navy);
+    label(400, 225, text, 1, colors[0]);
+  });
 }
 bool enterText(const String &title, String &value, unsigned limit, bool secret = false) {
   const char *keys[3][4] = {{"1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm._@"},
@@ -29,24 +30,25 @@ bool enterText(const String &title, String &value, unsigned limit, bool secret =
   bool hidden = secret;
   int layer = 0;
   for (;;) {
-    screen->fillScreen(navy);
-    label(320, 32, title);
-    button(656, 4, 136, secret ? (hidden ? "Show" : "Hide") : "Clear");
-    String snippet = text.substring(text.length() > 27 ? text.length() - 27 : 0);
-    if (hidden)
-      for (unsigned i = 0; i < snippet.length(); i++)
-        snippet.setCharAt(i, '*');
-    label(375, 91, snippet + "_", 1, colors[0]);
-    label(753, 91, String(text.length()), 1, dim);
-    for (int r = 0; r < 4; r++)
-      for (int c = 0; c < 10; c++)
-        button(c * 80 + 3, 126 + 69 * r, 74, String(keys[layer][r][c]));
-    const char *cmd[] = {
-        "Cancel", layer == 1 ? "abc" : "ABC", layer == 2 ? "abc" : "#+=", "Space", "Delete",
-        "Done"};
-    for (int i = 0; i < 6; i++)
-      button(133 * i + 3, 415, 126, cmd[i], i == 5 ? 0x036f : 0x1947);
-    show();
+    paint([&] {
+      screen->fillScreen(navy);
+      label(320, 32, title);
+      button(656, 4, 136, secret ? (hidden ? "Show" : "Hide") : "Clear");
+      String snippet = text.substring(text.length() > 27 ? text.length() - 27 : 0);
+      if (hidden)
+        for (unsigned i = 0; i < snippet.length(); i++)
+          snippet.setCharAt(i, '*');
+      label(375, 91, snippet + "_", 1, colors[0]);
+      label(753, 91, String(text.length()), 1, dim);
+      for (int r = 0; r < 4; r++)
+        for (int c = 0; c < 10; c++)
+          button(c * 80 + 3, 126 + 69 * r, 74, String(keys[layer][r][c]));
+      const char *cmd[] = {
+          "Cancel", layer == 1 ? "abc" : "ABC", layer == 2 ? "abc" : "#+=", "Space", "Delete",
+          "Done"};
+      for (int i = 0; i < 6; i++)
+        button(133 * i + 3, 415, 126, cmd[i], i == 5 ? 0x036f : 0x1947);
+    });
     int x, y;
     setupTap(x, y);
     if (y < 65 && x >= 650) {
@@ -112,13 +114,14 @@ bool joinHome(String name, bool secured) {
 }
 void extraSetup() {
   for (;;) {
-    screen->fillScreen(navy);
-    label(400, 45, "Optional sources", 1, white, true);
-    button(90, 105, 620, "Tempest serial");
-    button(90, 180, 620, "Media folder");
-    button(90, 255, 620, "Email relay");
-    button(90, 370, 620, "Back", 0x036f);
-    show();
+    paint([&] {
+      screen->fillScreen(navy);
+      label(400, 45, "Optional sources", 1, white, true);
+      button(90, 105, 620, "Tempest serial");
+      button(90, 180, 620, "Media folder");
+      button(90, 255, 620, "Email relay");
+      button(90, 370, 620, "Back", 0x036f);
+    });
     int x, y;
     setupTap(x, y);
     if (y >= 350)
@@ -170,23 +173,23 @@ void bootSetup(bool requested) {
   auto drawStartup = [] {
     screen->fillScreen(navy);
     label(400, 83, "Sporting Chance", 1, white, true);
-    label(400, 180, expander ? "V3.0    /    PCA9557 detected" : "PCA9557 not detected");
+    label(400, 180, "Elecrow V3    /    LVGL");
     label(400, 240,
-          touchAddr ? String("Goodix ") + product + "    /    0x" + String(touchAddr, HEX)
-                    : String("Touch controller not detected"),
+          touchPresent ? String("Goodix GT911    /    0x5D")
+                       : String("Touch controller not detected"),
           1, colors[0]);
     label(400, 325, "Tap to test touch and open setup");
     label(400, 394, "USB serial 115200    /    w for phone setup", 1, dim);
   };
-  drawStartup();
-  show();
+  paint(drawStartup);
   uint32_t start = millis();
   while (millis() - start < 3000) {
     int x, y;
     if (tap(x, y)) {
-      drawStartup();
-      screen->fillCircle(x, y, 14, colors[0]);
-      show();
+      paint([&] {
+        drawStartup();
+        screen->fillCircle(x, y, 14, colors[0]);
+      });
       requested = true;
       delay(450);
       break;
@@ -209,22 +212,23 @@ void bootSetup(bool requested) {
       scan = false;
       xQueueReset(touches);
     }
-    screen->fillScreen(navy);
-    label(226, 36, "Choose Wi-Fi", 1, colors[0], true);
-    button(490, 8, 140, "Rescan");
-    button(640, 8, 152, "Use phone");
-    if (!n)
-      label(400, 191, "No networks found. Use Other or Rescan.");
-    for (int i = 0; i < 4 && i + first < n; i++) {
-      int j = i + first;
-      button(20, 83 + 70 * i, 760,
-             WiFi.SSID(j).substring(0, 30) + "    " + String(WiFi.RSSI(j)) + " dBm");
-    }
-    const char *actions[] = {"Prev", "Next", "Other", "Sources", "Exit"};
-    for (int i = 0; i < 5; i++)
-      button(i * 160 + 5, 370, 150, actions[i]);
-    label(400, 454, "No touch? Send w via USB serial for phone setup", 1, dim);
-    show();
+    paint([&] {
+      screen->fillScreen(navy);
+      label(226, 36, "Choose Wi-Fi", 1, colors[0], true);
+      button(490, 8, 140, "Rescan");
+      button(640, 8, 152, "Use phone");
+      if (!n)
+        label(400, 191, "No networks found. Use Other or Rescan.");
+      for (int i = 0; i < 4 && i + first < n; i++) {
+        int j = i + first;
+        button(20, 83 + 70 * i, 760,
+               WiFi.SSID(j).substring(0, 30) + "    " + String(WiFi.RSSI(j)) + " dBm");
+      }
+      const char *actions[] = {"Prev", "Next", "Other", "Sources", "Exit"};
+      for (int i = 0; i < 5; i++)
+        button(i * 160 + 5, 370, 150, actions[i]);
+      label(400, 454, "No touch? Send w via USB serial for phone setup", 1, dim);
+    });
     int x, y;
     setupTap(x, y);
     if (y < 74) {
