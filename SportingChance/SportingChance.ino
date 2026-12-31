@@ -11,6 +11,7 @@
 #include <esp_http_client.h>
 #include <esp_crt_bundle.h>
 #include <lvgl.h>
+#define LGFX_USE_V1
 #include <LovyanGFX.hpp>
 #include <lgfx/v1/platforms/esp32s3/Panel_RGB.hpp>
 #include <lgfx/v1/platforms/esp32s3/Bus_RGB.hpp>

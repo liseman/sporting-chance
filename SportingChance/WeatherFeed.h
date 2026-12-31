@@ -27,7 +27,7 @@ void listenTempest() {
   for (int count = 0; count < 8 && udp.parsePacket(); count++) {
     char buf[1200];
     int n = udp.read(buf, sizeof buf);
-    udp.clear();
+    udp.flush();
     JsonDocument d;
     if (n <= 0 || deserializeJson(d, buf, n))
       continue;
@@ -139,13 +139,13 @@ bool updateWeather() {
       weather = true;
       for (int i = 0; i < DAYS; i++) {
         int64_t midnight = (result.day + i) * 86400LL + OFFSET;
-        auto daily = d["daily"];
+        JsonObjectConst daily = d["daily"];
         result.extra[i].rise = solarMinute(daily["sunrise"][i + 2].as<int64_t>(), midnight);
         result.extra[i].set = solarMinute(daily["sunset"][i + 2].as<int64_t>(), midnight);
       }
     } else {
       for (int i = 0; i < HOURS + 24; i++) {
-        auto value = h["sea_level_height_msl"][i];
+        JsonVariantConst value = h["sea_level_height_msl"][i];
         s.height[i] = valid && value.is<float>() ? value.as<float>() : NAN;
       }
     }

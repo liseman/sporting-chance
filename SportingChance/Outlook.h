@@ -41,8 +41,10 @@ inline void tideTurns(Outlook &out, const float *v, int size, int start) {
     if (high || low) {
       float offset = i == j ? 0.5f * (left - right) / (left - 2 * mid + right) : 0.5f * (j - i);
       int minute = lroundf(60 * ((i - start) + offset));
-      if (minute >= 0 && minute < 1440 && out.count < 6)
-        out.turns[out.count++] = {(int16_t)minute, high};
+      if (minute >= 0 && minute < 1440 && out.count < 6) {
+        out.turns[out.count].minute = (int16_t)minute;
+        out.turns[out.count++].high = high;
+      }
     }
     i = j;
   }

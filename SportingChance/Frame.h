@@ -157,7 +157,7 @@ void setup() {
       delay(1000);
   }
   panelInit();
-  lv_obj_add_event_cb(dashboard, drawDashboard, LV_EVENT_DRAW_MAIN, nullptr);
+  artwork.init();
   lv_timer_handler();
   bool setupRequested = pref.getBool("setup", false);
   if (setupRequested)

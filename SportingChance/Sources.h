@@ -66,7 +66,7 @@ void readRelay(int64_t now) {
         continue;
       int count = 0;
       for (int h = 0; h < 24; h++) {
-        auto v = o["wind"][h];
+        JsonVariantConst v = o["wind"][h];
         if (v.is<float>() && v.as<float>() >= 0 && v.as<float>() <= 120) {
           row.wind[h] = v.as<float>();
           count++;

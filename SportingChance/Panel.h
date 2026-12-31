@@ -1,6 +1,5 @@
 #pragma once
-// Elecrow DIS08070H V3.0, Arduino course LVGL_Arduino7.0, revision 5091413.
-// The vendor Bus_RGB implementation is required for VSYNC presentation.
+// Elecrow DIS08070H V3.0 factory LvglWidgets, 5091413. Arduino-ESP32 2.0.14.
 class FrameLCD final : public lgfx::LGFX_Device {
 public:
   lgfx::Bus_RGB rgb;
@@ -14,7 +13,7 @@ public:
     bus.pin_vsync = 40;
     bus.pin_hsync = 39;
     bus.pin_pclk = 0;
-    bus.freq_write = 24000000;
+    bus.freq_write = 15000000;
     bus.hsync_polarity = 0;
     bus.hsync_front_porch = 40;
     bus.hsync_pulse_width = 48;
@@ -32,6 +31,8 @@ public:
     cfg.memory_height = 480;
     cfg.panel_width = 800;
     cfg.panel_height = 480;
+    cfg.offset_x = 0;
+    cfg.offset_y = 0;
     panel.config(cfg);
     panel.setBus(&rgb);
     setPanel(&panel);
@@ -40,19 +41,24 @@ public:
 FrameLCD lcd;
 PCA9557 expander;
 TAMC_GT911 digitizer(19, 20, -1, -1, 800, 480);
-lv_display_t *display;
+static lv_disp_draw_buf_t drawBuffer;
+static lv_color_t rows[800 * 480 / 10];
+static lv_disp_drv_t driver;
+static lv_indev_drv_t input;
+lv_disp_t *display;
 lv_obj_t *dashboard;
 struct PointXY {
   int x, y;
 };
 QueueHandle_t touches;
 bool touchPresent = false;
-void flushPanel(lv_display_t *d, const lv_area_t *, uint8_t *pixels) {
-  if (!lcd.rgb.presentFrameBuffer(pixels))
-    Serial.println("LovyanGFX VSYNC frame switch timeout");
-  lv_display_flush_ready(d);
+void flushPanel(lv_disp_drv_t *d, const lv_area_t *area, lv_color_t *pixels) {
+  uint32_t w = area->x2 - area->x1 + 1;
+  uint32_t h = area->y2 - area->y1 + 1;
+  lcd.pushImageDMA(area->x1, area->y1, w, h, (lgfx::rgb565_t *)&pixels->full);
+  lv_disp_flush_ready(d);
 }
-void readPointer(lv_indev_t *, lv_indev_data_t *data) {
+void readPointer(lv_indev_drv_t *, lv_indev_data_t *data) {
   if (touchPresent)
     digitizer.read();
   if (touchPresent && digitizer.isTouched) {
@@ -81,7 +87,33 @@ bool tap(int &x, int &y) {
   y = pt.y;
   return true;
 }
+void registerDisplay() {
+  static_assert(sizeof(lv_color_t) == 2 && !LV_COLOR_16_SWAP, "Use factory RGB565 lv_conf.h");
+  lv_disp_draw_buf_init(&drawBuffer, rows, nullptr, lcd.width() * lcd.height() / 10);
+  lv_disp_drv_init(&driver);
+  driver.hor_res = lcd.width();
+  driver.ver_res = lcd.height();
+  driver.flush_cb = flushPanel;
+  driver.draw_buf = &drawBuffer;
+  display = lv_disp_drv_register(&driver);
+  lv_indev_drv_init(&input);
+  input.type = LV_INDEV_TYPE_POINTER;
+  input.read_cb = readPointer;
+  lv_indev_drv_register(&input);
+}
+
 void panelInit() {
+  pinMode(38, OUTPUT);
+  digitalWrite(38, LOW);
+  pinMode(2, OUTPUT);
+  digitalWrite(2, LOW);
+  delay(500);
+  digitalWrite(2, HIGH);
+  if (!lcd.begin())
+    abort();
+  lcd.fillScreen(TFT_BLACK);
+  lcd.setTextSize(2);
+  delay(200);
   Wire.begin(19, 20);
   expander.reset();
   expander.setMode(IO_OUTPUT);
@@ -91,46 +123,17 @@ void panelInit() {
   expander.setState(IO0, IO_HIGH);
   delay(100);
   expander.setMode(IO1, IO_INPUT);
-  pinMode(38, OUTPUT);
-  digitalWrite(38, LOW);
-  if (!lcd.begin()) {
-    Serial.println("LCD init failed");
-    abort();
-  }
-  delay(200);
   lv_init();
-  lv_tick_set_cb(millis);
-  delay(100);
   Wire.begin(19, 20);
-  Wire.beginTransmission(GT911_ADDR1);
-  touchPresent = Wire.endTransmission() == 0;
-  if (touchPresent) {
-    digitizer.begin();
-    digitizer.setRotation(ROTATION_NORMAL);
-  } else
-    Serial.println("GT911 not responding at 0x5D");
-  auto first = lcd.rgb.getFrameBuffer(0);
-  auto second = lcd.rgb.getFrameBuffer(1);
-  if (!first || !second || first == second)
-    abort();
-  display = lv_display_create(800, 480);
-  lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565);
-  lv_display_set_flush_cb(display, flushPanel);
-  lv_display_set_buffers(display, first, second, 800 * 480 * sizeof(uint16_t),
-                         LV_DISPLAY_RENDER_MODE_FULL);
+  digitizer.begin();
+  digitizer.setRotation(ROTATION_NORMAL);
+  touchPresent = true;
   touches = xQueueCreate(8, sizeof(PointXY));
   if (!touches)
     abort();
-  lv_indev_t *pointer = lv_indev_create();
-  lv_indev_set_type(pointer, LV_INDEV_TYPE_POINTER);
-  lv_indev_set_read_cb(pointer, readPointer);
-  pinMode(2, OUTPUT);
-  digitalWrite(2, HIGH);
-  dashboard = lv_display_get_screen_active(display);
-  lv_obj_remove_style_all(dashboard);
-  lv_obj_remove_style_all(lv_display_get_layer_bottom(display));
-  lv_obj_remove_flag(dashboard, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_flag(dashboard, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_add_event_cb(dashboard, pressed, LV_EVENT_PRESSED, nullptr);
-  Serial.println("Elecrow V3 / LovyanGFX / LVGL full RGB565");
+  registerDisplay();
+  ledcSetup(1, 300, 8);
+  ledcAttachPin(2, 1);
+  ledcWrite(1, 255);
+  Serial.println("Elecrow V3 factory / 15 MHz / LVGL 8 / 48 rows");
 }

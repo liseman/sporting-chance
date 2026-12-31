@@ -8,7 +8,7 @@ For a standard V3.0 panel already running Sporting Chance, unzip the latest proj
 
 ## Check the new display driver
 
-Serial output should show `Elecrow V3 / LovyanGFX / LVGL full RGB565`. The V3.0 Arduino LVGL demo uses a fixed 24 MHz request and steady full backlight. Saved clock and brightness overrides have no effect. Open **••• → Display → Test display**. Check both borders for flicker, tap to return and watch the forecast strip through a photo change.
+Serial output should show `Elecrow V3 factory / 15 MHz / LVGL 8 / 48 rows`. This build follows the V3.0 factory display configuration at 15 MHz and full backlight. The test pattern should say **Factory V3 / 15 MHz**. Saved clock and brightness overrides have no effect. Open **••• → Display → Test display**. Check both borders for flicker, tap to return and watch the forecast strip through a photo change.
 
 ## Update a frame already running Sporting Chance on Mac with a backup
 

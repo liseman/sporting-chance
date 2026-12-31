@@ -37,7 +37,7 @@ void displayTest() {
     uint16_t tones[] = {0x0000, 0x2104, 0x4208, 0x8410, 0xffff, 0xf800, 0x07e0, 0x001f};
     for (int i = 0; i < 8; i++)
       screen->fillRect(i * 100, 80, 100, 320, tones[i]);
-    label(400, 40, "Elecrow V3   /   24 MHz", 1, white);
+    label(400, 40, "Factory V3   /   15 MHz", 1, white);
     label(400, 441, "Tap to return");
     screen->drawRect(0, 0, 800, 480, white);
     screen->drawRect(4, 4, 792, 472, colors[0]);

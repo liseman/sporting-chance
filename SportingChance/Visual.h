@@ -1,37 +1,34 @@
 #pragma once
 #include "Photos.h"
 
-// This LVGL custom widget draws into the layer that LVGL chose for this frame.
-// GFX supplies the application's text and shape primitives without an extra canvas.
+// Sporting Chance draws its artwork once in PSRAM. LVGL treats it as an image
+// and sends it through the factory 48-row draw buffer to LovyanGFX.
 class PanelCanvas : public GFXcanvas16 {
 public:
   PanelCanvas() : GFXcanvas16(800, 480, false) { setTextWrap(false); }
-  void bind(uint8_t *pixels) { buffer = reinterpret_cast<uint16_t *>(pixels); }
+  void init() {
+    buffer = (uint16_t *)ps_calloc(800 * 480, sizeof(uint16_t));
+    if (!buffer)
+      abort();
+    dashboard = lv_canvas_create(lv_scr_act());
+    lv_canvas_set_buffer(dashboard, buffer, 800, 480, LV_IMG_CF_TRUE_COLOR);
+    lv_obj_clear_flag(dashboard, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(dashboard, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(dashboard, pressed, LV_EVENT_PRESSED, nullptr);
+  }
 };
 PanelCanvas artwork;
 PanelCanvas *screen = &artwork;
-using Painter = std::function<void()>;
-const Painter *activePainter = nullptr;
-void drawDashboard(lv_event_t *event) {
-  if (!activePainter)
-    return;
-  auto layer = lv_event_get_layer(event);
-  screen->bind(layer->draw_buf->data);
-  (*activePainter)();
-  screen->bind(nullptr);
-}
-void paint(const Painter &fn) {
-  // lv_refr_now runs synchronously. No reference to the caller survives the draw.
-  activePainter = &fn;
+void paint(const std::function<void()> &fn) {
+  fn();
   lv_obj_invalidate(dashboard);
   lv_refr_now(display);
-  activePainter = nullptr;
 }
 JPEGDEC jpeg;
 const uint16_t navy = 0x0863, white = 0xffff, dim = 0x9d15;
 const char *weekdays[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
 void label(int x, int y, String s, int size = 1, uint16_t color = white, bool big = false) {
-  screen->setFont(big ? &FreeSansBold24pt7b : &FreeSansBold12pt7b);
+  screen->setFont(big ? &::FreeSansBold24pt7b : &::FreeSansBold12pt7b);
   screen->setTextSize(size);
   screen->setTextColor(color);
   int16_t l, t;

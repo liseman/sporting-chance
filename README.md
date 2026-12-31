@@ -18,11 +18,11 @@ Open **••• → Device**. On a phone on the same LAN, visit the displayed a
 
 ## Build from source
 
-Open **SportingChance/SportingChance.ino** and keep all adjacent headers together. Use Arduino IDE with Espressif esp32 **3.2.1**, board **ESP32S3 Dev Module**, OPI PSRAM, 4 MB flash layout, Huge APP (3 MB, no OTA), USB CDC on boot disabled. GPIO 19/20 are touch I²C. The 4 MB layout also fits larger flash chips. Run these commands from the project root. The Python helper downloads checksum-verified sources into build/demo-libraries, including Elecrow’s modified LovyanGFX 1.2.21, LVGL 9.1.0 with its matching lv_conf.h, PCA9557 and GT911. For Arduino IDE, put those folders and lv_conf.h side by side in your sketchbook libraries directory. Avoid duplicate installations.
+Open **SportingChance/SportingChance.ino** and keep all adjacent headers together. Use Arduino IDE with Espressif esp32 **2.0.14**, board **ESP32S3 Dev Module**, OPI PSRAM, 4 MB flash layout, Huge APP (3 MB, no OTA), USB CDC on boot disabled. GPIO 19/20 are touch I²C. The 4 MB layout also fits larger flash chips. Run these commands from the project root. If you built the earlier course version, move the previous build/demo-libraries folder aside first. The Python helper downloads checksum-verified sources into build/demo-libraries, including Elecrow’s V3.0 LovyanGFX 1.1.8, LVGL 8.3.3 with its matching lv_conf.h, PCA9557 and GT911. For Arduino IDE, put those folders and lv_conf.h side by side in your sketchbook libraries directory. Avoid duplicate installations.
 
 ```sh
 arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
-arduino-cli core install esp32:esp32@3.2.1 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+arduino-cli core install esp32:esp32@2.0.14 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
 arduino-cli lib install 'ArduinoJson@7.3.2' 'JPEGDEC@1.8.5' 'Adafruit GFX Library@2.0.1' 'Adafruit BusIO@1.17.4'
 python3 tools/demo_libraries.py
 arduino-cli compile --libraries "$PWD/build/demo-libraries" --fqbn esp32:esp32:esp32s3:PSRAM=opi,PartitionScheme=huge_app,FlashSize=4M,USBMode=hwcdc,CDCOnBoot=default --export-binaries SportingChance
@@ -54,11 +54,15 @@ The frame rotates through 40 [credited photographs](media/PHOTOS.md), ten each f
 
 The frame checks [photos.json](media/photos.json) every six hours. To expand the collection, add credited 800 × 336 baseline JPEGs under 240,000 bytes each to the media folder and append filenames to the appropriate list in fish, bike, kite, storm order. To use your own host, configure the HTTPS folder URL under **Sources**. Use a trusted certificate and direct links. Run `python3 tools/embed_photos.py` before compiling to replace the built-in photos.
 
-## Display refresh
+## Factory display driver
 
-The RGB settings follow Elecrow's V3.0 [LVGL course sketch](https://raw.githubusercontent.com/Elecrow-RD/CrowPanel-7.0-HMI-ESP32-Display-800x480/5091413eb21200264c2b025078154f27944eac24/example/V3.0/Arduino/Course/LVGL_Arduino7.0/LVGL_Arduino7.0.ino) and [bundled LovyanGFX driver](https://raw.githubusercontent.com/Elecrow-RD/CrowPanel-7.0-HMI-ESP32-Display-800x480/5091413eb21200264c2b025078154f27944eac24/example/V3.0/Arduino/libraries/LovyanGFX/src/lgfx/v1/platforms/esp32s3/Bus_RGB.cpp). The firmware uses Elecrow’s LovyanGFX RGB bus and panel, expander reset sequence, GT911 touch driver and LVGL full-screen RGB565 rendering. The bus owns both 800 × 480 framebuffers. LVGL draws Sporting Chance as a custom widget and presents each frame through the vendor’s VSYNC routine. The registered buffer capacity is the actual two bytes per RGB565 pixel. The forecast and settings replace the demo’s sensor widgets.
+The reference is Elecrow's [V3.0 factory sketch](https://raw.githubusercontent.com/Elecrow-RD/CrowPanel-7.0-HMI-ESP32-Display-800x480/5091413eb21200264c2b025078154f27944eac24/factory_sourecode/LvglWidgets-LVGL-7.0-3.0/LvglWidgets-LVGL-7.0-3.0.ino) and [published V3.0 factory firmware](https://github.com/Elecrow-RD/CrowPanel-7.0-HMI-ESP32-Display-800x480/tree/master/factory_firmare/hmi7.0-factory-firmware-3.0). The factory image contains the LVGL Widgets Demo name, Arduino-ESP32 2.0.14 build paths and a 15,000,000 clock constant. Elecrow also publishes a separate 24 MHz Arduino course.
 
-The demo requests 24 MHz. GPIO 2 stays high for full backlight. The old clock and brightness controls are disabled, including saved overrides. Run `python3 tests/display.py` to compare the panel with Elecrow’s sources. Run `LVGL_DIR="$PWD/build/demo-libraries/lvgl" bash tests/touch.sh` to exercise LVGL with simulated hardware.
+Sporting Chance follows the factory sketch's 15 MHz request, data pins, sync and porch values, polarity, panel dimensions, black startup fill, PCA9557 reset and GT911 mapping. GPIO 2 starts low for 500 ms, then runs at full duty on LEDC channel 1 at 300 Hz with 8-bit resolution. Saved clock and brightness overrides have no effect.
+
+The dashboard uses an LVGL canvas in PSRAM for the forecast artwork. LVGL passes up to 38,400 RGB565 pixels per flush to LovyanGFX through pushImageDMA, as in the factory source. A full redraw takes ten 48-row transfers. The app retains its own screens, network tasks and timing. The library versions come from Elecrow’s older Arduino_7inch/V3.0 folder. The original factory sketch has no lockfile.
+
+Run `python3 tests/display.py` to compare the display settings against Elecrow's source and factory binary. Run `LVGL_DIR="$PWD/build/demo-libraries/lvgl" bash tests/touch.sh` to test LVGL transfers and touch events with simulated hardware. The library helper verifies every installed file against tools/factory_files.json. Arduino CLI can report that it found no precompiled LVGL library for esp32s3. It then compiles the supplied C sources.
 
 **••• → Display → Test display** shows a fixed pattern. Check both borders, tap to return, then check a stationary photo and a photo change.
 
