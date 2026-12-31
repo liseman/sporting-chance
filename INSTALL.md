@@ -4,7 +4,7 @@ Use the standard **Elecrow CrowPanel DIS08070H, 7-inch 800 × 480 ESP32-S3 V3.0*
 
 ## Quick update without a backup
 
-For a standard V3.0 panel already running Sporting Chance, unzip the latest project, connect the serial USB-C cable and run `bash install-mac.sh rom-update` from the extracted folder. Choose the same port as before and type **FLASH**. This uses the ROM loader, skipping stub startup, layout detection and backup. Only the app partition changes. Use this route only with the existing Sporting Chance layout. To undo, use this same installer with the previous release’s firmware folder including its matching checksum file.
+For a standard V3.0 panel already running Sporting Chance, unzip the latest project, connect the serial USB-C cable and run `bash install-mac.sh rom-update` from the extracted folder. Choose the panel port to start writing immediately. This uses the ROM loader, skipping stub startup, layout detection and backup. Only the app partition changes. Use this route only with the existing Sporting Chance layout. To undo, use this same installer with the previous release’s firmware folder including its matching checksum file.
 
 ## Check the new display driver
 
@@ -18,7 +18,7 @@ This build uses Elecrow's V3.0 buffer settings and resets the display to 24 MHz 
 bash install-mac.sh update
 ```
 
-Choose the panel port, wait for the private backup, and type **FLASH** when prompted. The installer checks the old application and partition layout before writing just the application at 0x10000. Wi-Fi and preferences stay on the device. Photos start in Rotate mode. If the layout check fails, stop and check the panel model and previously installed firmware. A full install resets settings.
+Choose the panel port to start the backup and automatic update. The installer checks the old application and partition layout before writing just the application at 0x10000. Wi-Fi and preferences stay on the device. Photos start in Rotate mode. If the layout check fails, stop and check the panel model and previously installed firmware. A full install resets settings.
 
 Press RESET after verification. During the first three seconds, look for **PCA9557 detected** and **Goodix** at 0x5d or 0x14. Tap anywhere to test. A dot should appear under your finger and the network picker should open. Choose **Exit** to keep the existing connection.
 
@@ -43,7 +43,7 @@ Choose the serial port that identified the ESP32-S3. This uses the built-in ROM 
    ```
 
 4. Choose the port that appeared when you connected the panel. The script checks the image checksum, installs esptool 5 in an isolated environment and reads the full flash into a dated backup under `~/Library/Application Support/SportingChance/`. Keep that backup private. It can contain Wi-Fi details.
-5. When the chip is identified as ESP32-S3 and the backup is complete, type **FLASH** to overwrite the first 4 MiB. This replaces the demo and resets preferences. Wait for verification before unplugging. Press RESET once if the panel stays in download mode.
+5. After ESP32-S3 identification and backup, the installer automatically overwrites the first 4 MiB. This replaces the demo and resets preferences. Wait for verification before unplugging. Press RESET once if the panel stays in download mode.
 
 ## Windows, Linux or manual Mac install
 

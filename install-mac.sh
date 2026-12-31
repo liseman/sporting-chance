@@ -21,10 +21,20 @@ if [ "${#ports[@]}" -eq 0 ]; then
  echo "No serial adapter found. Check the USB-C data cable, board power and USB driver."
  exit 1
 fi
+if [ "$#" -gt 1 ]; then echo "Expected at most one mode."; exit 1; fi
+case "${1:-}" in
+  rom-update) echo "App-only ROM update. Selecting the port starts writing without a backup." ;;
+  update) echo "App-only update. Selecting the port starts the backup and automatic update." ;;
+  console) ;;
+  "") echo "Full install. Selecting the port starts a backup, then replaces the first 4 MiB including settings." ;;
+  *) echo "Expected update, rom-update, console, or no arguments."; exit 1 ;;
+esac
 echo "Choose the CrowPanel USB serial adapter. Unplug other boards first."
+port=""
 select port in "${ports[@]}"; do
   if [ -n "$port" ]; then break; fi
 done
+[ -n "$port" ] || exit 1
 baud=${SC_BAUD:-115200}
 case "$baud" in 57600|115200|230400|460800) ;; *) echo "Unsupported SC_BAUD"; exit 1;; esac
 device(){
@@ -43,14 +53,10 @@ if [ "${1:-}" = rom-update ]; then
   test "$(wc -c < "$patch")" -eq 3145728 || exit 1
   echo "ROM-only update for an existing Sporting Chance installation."
   echo "No backup or device layout check. Only app0 will be written."
-  printf 'Confirm DIS08070H V3.0 running Sporting Chance on %s. Type FLASH: ' "$port"
-  read -r answer
-  [ "$answer" = FLASH ] || exit 0
   device --no-stub write-flash 0x10000 "$patch"
   echo "ROM update completed. Press RESET with BOOT released if necessary."
   exit 0
 fi
-echo "Check the USB connection. No flash writes before FLASH confirmation."
 device flash-id
 backup="$work/original-$(date +%Y%m%d-%H%M%S).bin"
 echo "Reading the entire flash can take several minutes. Keep USB connected."
@@ -76,14 +82,7 @@ PYTHON
   image="$patch"
   offset=0x10000
   echo "App-only update. Wi-Fi and settings stay in NVS."
-elif [ "$#" -ne 0 ]; then
-  echo "Expected update, rom-update, console, or no arguments.";exit 1
-else
-  echo "Full install. The first 4 MiB including settings will be replaced."
 fi
-printf 'Confirm the standard DIS08070H V3.0 on %s. Type FLASH to continue: ' "$port"
-read -r answer
-[ "$answer" = FLASH ] || exit 0
 echo "Writing firmware. Keep USB connected until verification finishes."
 device --after no-reset write-flash "$offset" "$image"
 device verify-flash "$offset" "$image"
